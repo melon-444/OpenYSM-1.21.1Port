@@ -37,9 +37,9 @@ public class AnimationRouletteKey {
                     if (cap != null) {
                         String modelId = cap.getModelId();
                         ModelAssembly modelAssembly = cap.getModelAssembly();
-                        if (modelAssembly != null && !modelAssembly.getModelData().getModelProperties().getExtraAnimation().isEmpty()) {
+                        if (modelAssembly != null) {
                             if (Minecraft.getInstance().screen == null) {
-                                Minecraft.getInstance().setScreen(new AnimationRouletteScreen(modelId, modelAssembly, cap));
+                                AnimationRouletteScreen.open(modelId, modelAssembly, cap, null);
                             } else if (Minecraft.getInstance().screen instanceof AnimationRouletteScreen) {
                                 Minecraft.getInstance().setScreen(null);
                             }

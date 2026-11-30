@@ -103,8 +103,6 @@ dependencies {
     // using local jar instead.
     implementation(files("libs/ImageStream--SNAPSHOT.jar"))
     localRunRuntime(files("libs/ImageStream--SNAPSHOT.jar"))
-    jarJar(files("libs/ImageStream--SNAPSHOT.jar"))
-    jarJar("commons-codec:commons-codec:1.16.0")
 
     implementation(jarJar("io.github.llamalad7:mixinextras-neoforge:0.3.6")) {
         version { prefer "0.3.6" }
@@ -115,6 +113,14 @@ dependencies {
 
 tasks.jarJar.configure {
     archiveClassifier = ''
+}
+
+// JarJar reads the plain jar as its input and needs a distinct output file.
+tasks.jar.configure {
+    archiveClassifier = 'slim'
+    from(zipTree('libs/ImageStream--SNAPSHOT.jar')) {
+        exclude 'META-INF/MANIFEST.MF'
+    }
 }
 
 tasks.register('compileNative') {
@@ -188,118 +194,16 @@ tasks.withType(JavaCompile).configureEach {
     options.compilerArgs << '-Xmaxerrs' << '500' << '-Xlint:deprecation' << '-Xlint:unchecked'
 }
 
-/*
-jarJar at current version has a bug that causes it to fail on Java 21 when repackaging some dependencies (e.g. ImageStream), so we need to bypass jarJar to avoid dependencies build failure.
-If you aren't using Java 21, you can just run `./gradlew jarJar` to get a server jar with dependencies repackaged by jarJar, which is more compatible with older Java versions. The 'serverjar' task is meant to be a workaround for Java 21 users until jarJar is updated to support it.
- */
-tasks.register('serverjar') {
-    group = 'build'
-    description = 'Builds a server-ready jar with bundled dependencies (jar-in-jar)'
-    dependsOn tasks.named('jar')
-
-    def imageStreamJar = file('libs/ImageStream--SNAPSHOT.jar')
-    def commonCodecJar = configurations.runtimeClasspath.resolve().find { it.name.startsWith('commons-codec') && it.name.endsWith('.jar') }
-
-    doLast {
-        def jarTask = tasks.named('jar', Jar).get()
-        def sourceJar = jarTask.archiveFile.get().asFile
-        def destDir = layout.buildDirectory.dir('libs').get().asFile
-        def serverJar = new File(destDir, "${base.archivesName.get()}-${project.version}-server.jar")
-        def mergedDir = new File(layout.buildDirectory.get().asFile, 'tmp/serverjar/merged')
-        def repackDir = new File(layout.buildDirectory.get().asFile, 'tmp/serverjar/repack')
-
-        delete mergedDir
-        delete repackDir
-        mergedDir.mkdirs()
-        repackDir.mkdirs()
-
-        // expand main jar
-        copy {
-            from zipTree(sourceJar)
-            into mergedDir
+// ImageStream is a local file dependency. Bundle its classes and ImageIO providers
+// in both distributions without copying unrelated libraries from runtimeClasspath.
+['client', 'server'].each { side ->
+    tasks.register("${side}jar", Jar) {
+        group = 'build'
+        description = "Builds the ${side} jar with ImageStream"
+        archiveClassifier = side
+        from(zipTree(tasks.named('jar', Jar).flatMap { it.archiveFile })) {
+            exclude 'META-INF/MANIFEST.MF'
         }
-
-        // expand ImageStream
-        if (imageStreamJar.exists()) {
-            copy {
-                duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-                from zipTree(imageStreamJar)
-                into mergedDir
-            }
-        }
-
-        if (commonCodecJar.exists()) {
-            copy {
-                duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-                from zipTree(commonCodecJar)
-                into mergedDir
-            }
-        }
-
-
-        // repack (copy to flatten directory structure before ant.jar)
-        copy {
-            from mergedDir
-            into repackDir
-        }
-
-        ant.jar(destfile: serverJar, basedir: repackDir)
-
-        delete mergedDir
-        delete repackDir
-
-        println "Server jar created: ${serverJar.absolutePath} (${serverJar.length()} bytes)"
-    }
-}
-
-tasks.register('clientjar') {
-    group = 'build'
-    description = 'Builds a client-ready jar with bundled dependencies (jar-in-jar)'
-    dependsOn tasks.named('jar')
-
-    def imageStreamJar = file('libs/ImageStream--SNAPSHOT.jar')
-
-    doLast {
-        def jarTask = tasks.named('jar', Jar).get()
-        def sourceJar = jarTask.archiveFile.get().asFile
-        def destDir = layout.buildDirectory.dir('libs').get().asFile
-        def serverJar = new File(destDir, "${base.archivesName.get()}-${project.version}-client.jar")
-        def mergedDir = new File(layout.buildDirectory.get().asFile, 'tmp/clientjar/merged')
-        def repackDir = new File(layout.buildDirectory.get().asFile, 'tmp/clientjar/repack')
-
-        delete mergedDir
-        delete repackDir
-        mergedDir.mkdirs()
-        repackDir.mkdirs()
-
-        // expand main jar
-        copy {
-            from zipTree(sourceJar)
-            into mergedDir
-        }
-
-        // expand ImageStream
-        if (imageStreamJar.exists()) {
-            copy {
-                duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-                from zipTree(imageStreamJar)
-                into mergedDir
-            }
-        }
-
-
-        // repack (copy to flatten directory structure before ant.jar)
-        copy {
-            from mergedDir
-            into repackDir
-        }
-
-        ant.jar(destfile: serverJar, basedir: repackDir)
-
-        delete mergedDir
-        delete repackDir
-
-        println "Client jar created: ${serverJar.absolutePath} (${serverJar.length()} bytes)"
     }
 }
 

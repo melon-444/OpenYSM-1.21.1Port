@@ -44,8 +44,8 @@ public class PauseScreenButtonBuilder {
                     if (cap != null) {
                         String str = cap.getModelId();
                         ModelAssembly modelAssembly = cap.getModelAssembly();
-                        if (modelAssembly != null && !modelAssembly.getModelData().getModelProperties().getExtraAnimation().isEmpty()) {
-                            minecraft.setScreen(new AnimationRouletteScreen(str, modelAssembly, cap));
+                        if (modelAssembly != null) {
+                            AnimationRouletteScreen.open(str, modelAssembly, cap, pauseScreen);
                         }
                     }
                 }

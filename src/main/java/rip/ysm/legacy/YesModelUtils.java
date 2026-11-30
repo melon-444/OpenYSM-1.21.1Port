@@ -95,8 +95,8 @@ public final class YesModelUtils {
                     ysmFileData = ysmToFileNew(tmp);
                 }
                 outputs.put(ysmFileData.left(), ysmFileData.right());
-            } catch (GeneralSecurityException | DataFormatException | IOException e) {
-                e.printStackTrace();
+            } catch (GeneralSecurityException | DataFormatException e) {
+                throw new IOException("Could not read legacy model entry", e);
             }
         }
         return outputs;
@@ -107,15 +107,12 @@ public final class YesModelUtils {
         String name = readString(tmp);
         int size = readInt(tmp);
 
-        byte[] passwordBytes = new byte[16];
-        byte[] ivBytes = new byte[16];
-        tmp.read(passwordBytes);
-        tmp.read(ivBytes);
+        byte[] passwordBytes = readBytes(tmp, 16);
+        byte[] ivBytes = readBytes(tmp, 16);
         SecretKeySpec key = new SecretKeySpec(passwordBytes, ENCRYPTION_METHOD);
         IvParameterSpec iv = new IvParameterSpec(ivBytes);
 
-        byte[] fileData = new byte[size];
-        tmp.read(fileData);
+        byte[] fileData = readBytes(tmp, size);
 
         ByteArrayOutputStream decryptData = AESUtil.decrypt(key, iv, fileData);
         byte[] rawData = DeflateUtil.decompressBytes(decryptData.toByteArray());
@@ -129,12 +126,9 @@ public final class YesModelUtils {
         int fileSize = readInt(tmp);
         int cipherSecretKeySize = readInt(tmp);
 
-        byte[] cipherSecretKey = new byte[cipherSecretKeySize];
-        byte[] ivBytes = new byte[16];
-        byte[] fileData = new byte[fileSize];
-        tmp.read(cipherSecretKey);
-        tmp.read(ivBytes);
-        tmp.read(fileData);
+        byte[] cipherSecretKey = readBytes(tmp, cipherSecretKeySize);
+        byte[] ivBytes = readBytes(tmp, 16);
+        byte[] fileData = readBytes(tmp, fileSize);
 
         byte[] keyFromMd5 = getKeyFromMd5(fileData);
         SecretKey secretSecretKey = AESUtil.getKey(keyFromMd5);
@@ -165,15 +159,13 @@ public final class YesModelUtils {
 
     private static String readString(ByteArrayInputStream stream) throws IOException {
         int size = readInt(stream);
-        byte[] stringBytes = new byte[size];
-        stream.read(stringBytes);
+        byte[] stringBytes = readBytes(stream, size);
         return new String(stringBytes, StandardCharsets.UTF_8);
     }
 
     private static String readBase64String(ByteArrayInputStream stream) throws IOException {
         int size = readInt(stream);
-        byte[] stringBytes = new byte[size];
-        stream.read(stringBytes);
+        byte[] stringBytes = readBytes(stream, size);
         return new String(Base64.getDecoder().decode(stringBytes), StandardCharsets.UTF_8);
     }
 
@@ -181,11 +173,13 @@ public final class YesModelUtils {
         return readInt(stream) != 0;
     }
 
-    @SuppressWarnings("all")
+    private static byte[] readBytes(ByteArrayInputStream stream, int size) throws IOException {
+        if (size < 0 || size > stream.available()) throw new IOException("Invalid legacy model entry length: " + size);
+        return stream.readNBytes(size);
+    }
+
     private static int readInt(ByteArrayInputStream stream) throws IOException {
-        byte[] sizeBytes = new byte[4];
-        stream.read(sizeBytes);
-        return ByteInteger.bytes2Int(sizeBytes, 0);
+        return ByteInteger.bytes2Int(readBytes(stream, 4), 0);
     }
 
     private static String removeExtension(String fileName) {

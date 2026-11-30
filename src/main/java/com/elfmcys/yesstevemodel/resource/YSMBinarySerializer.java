@@ -59,8 +59,8 @@ public class YSMBinarySerializer {
         if (format < 26) {
             throw new UnsupportedOperationException();
         } else {
-            writeSubEntities(buf, model.vehicles, format, "Vehicle");
-            writeSubEntities(buf, model.projectiles, format, "Projectile");
+            writeSubEntities(buf, model.vehicles, format);
+            writeSubEntities(buf, model.projectiles, format);
         }
         buf.writeVarInt(1); // unknown
 
@@ -91,10 +91,11 @@ public class YSMBinarySerializer {
         writeYsmJson(buf, model, format);
     }
 
-    private static void writeSubEntities(YSMByteBuf buf, Map<String, RawYsmModel.RawSubEntity> entities, int format, String category) {
+    private static void writeSubEntities(YSMByteBuf buf, Map<String, RawYsmModel.RawSubEntity> entities, int format) {
         buf.writeVarInt(entities.size());
-        int index = 0;
         for (RawYsmModel.RawSubEntity sub : entities.values()) {
+            String[] matchIds = sub.matchIds != null ? sub.matchIds : new String[]{sub.identifier};
+            if (format <= 26) buf.writeString(matchIds.length == 0 ? "" : matchIds[0]);
             buf.writeVarInt(sub.animationFiles.size());
             for (RawYsmModel.RawAnimationFile animFile : sub.animationFiles.values()) {
                 buf.writeString(animFile.fileHash != null ? animFile.fileHash : "");
@@ -133,10 +134,9 @@ public class YSMBinarySerializer {
             buf.writeString(sub.model != null && sub.model.sha256 != null ? sub.model.sha256 : "");
             writeGeometry(buf, sub.model, format);
             if (format > 26) {
-                buf.writeVarInt(0x01); // footer
-                buf.writeString(sub.identifier);
+                buf.writeVarInt(matchIds.length);
+                for (String matchId : matchIds) buf.writeString(matchId);
             }
-            index++;
         }
     }
 

@@ -39,6 +39,9 @@ public class YSMBinaryDeserializer implements AutoCloseable{
         } else {
             deserializeModern();
         }
+        if (format <= 15) {
+            model.projectiles.values().removeIf(sub -> sub.model == null || sub.textures.isEmpty());
+        }
         int offset = reader.getOffset(); // 关闭前获取偏移量
         if (closeOnExit) {
             this.reader.close();
@@ -62,6 +65,8 @@ public class YSMBinaryDeserializer implements AutoCloseable{
             }
             if (format > 26) { // >26 这里有个版本号
                 model.footer.version = reader.readVarInt();
+            } else {
+                model.footer.version = format;
             }
 
             model.footer.unkInt1 = reader.readVarInt(); // always 1
@@ -105,12 +110,12 @@ public class YSMBinaryDeserializer implements AutoCloseable{
             int unknownPadding = reader.readVarInt();
             if (unknownPadding != 1) throw new RuntimeException("Expected 1");
             RawYsmModel.RawAnimationFile rawAnimationFile = parseAnimations();
-            model.mainEntity.animationFiles.put(YSMFolderDeserializer.getAnimKeyFromType(animationId), rawAnimationFile);
+            addLegacyAnimation(animationId, rawAnimationFile);
             rawAnimationFile.animType = animationId;
             tempAnims.put(animationId, rawAnimationFile);
         }
 
-        List<RawYsmModel.RawTexture> tempTextures = new ArrayList<>();
+        Map<String, RawYsmModel.RawTexture> tempTextures = new HashMap<>();
         int customTextureCount = reader.readVarInt();
         for (int i = 0; i < customTextureCount; ++i) {
             RawYsmModel.RawTexture tex = new RawYsmModel.RawTexture();
@@ -123,8 +128,8 @@ public class YSMBinaryDeserializer implements AutoCloseable{
             tex.width = reader.readVarInt();
             tex.height = reader.readVarInt();
             tex.imageFormat = -1; // RGBA
-            model.mainEntity.textures.put(tex.name, tex);
-            tempTextures.add(tex);
+            addLegacyTexture(tex);
+            tempTextures.put(tex.name, tex);
         }
 
         // Tables回填Hash
@@ -141,19 +146,20 @@ public class YSMBinaryDeserializer implements AutoCloseable{
         int animationTableSize = reader.readVarInt();
         for (int i = 0; i < animationTableSize; ++i) {
             int animationId = reader.readVarInt();
-            tempAnims.get(animationId).fileHash = reader.readString();
+            String hash = reader.readString();
+            RawYsmModel.RawAnimationFile animation = tempAnims.get(animationId);
+            if (animation != null) animation.fileHash = hash;
         }
 
         int textureTableSize = reader.readVarInt();
         for (int i = 0; i < textureTableSize; ++i) {
             String textureName = reader.readString();
             String textureHash = reader.readString();
-            RawYsmModel.RawTexture tex = model.mainEntity.textures.get(textureName);
+            RawYsmModel.RawTexture tex = tempTextures.get(textureName);
             if (tex != null) tex.hash = textureHash;
         }
 
-        String unkString = reader.readString();
-        System.out.println(unkString);
+        model.properties.sha256 = reader.readString();
     }
 
     private void deserializeLegacyV15() {
@@ -180,14 +186,13 @@ public class YSMBinaryDeserializer implements AutoCloseable{
             int unknownPadding = reader.readVarInt();
             if (unknownPadding != 1) throw new RuntimeException("Expected 1");
             RawYsmModel.RawAnimationFile rawAnimationFile = parseAnimations();
-            model.mainEntity.animationFiles.put(YSMFolderDeserializer.getAnimKeyFromType(animationId), rawAnimationFile);
+            addLegacyAnimation(animationId, rawAnimationFile);
             rawAnimationFile.animType = animationId;
             tempAnims.put(animationId, rawAnimationFile);
         }
 
-        List<RawYsmModel.RawAnimationController> tempControllers = new ArrayList<>();
         if (format > 9) {
-            parseAnimationControllers(model.mainEntity.animationControllerFiles, tempControllers);
+            parseAnimationControllers(model.mainEntity.animationControllerFiles, false);
             int animationControllerTableSize = reader.readVarInt();
             for (int i = 0; i < animationControllerTableSize; ++i) {
                 String controllerName = reader.readString();
@@ -201,7 +206,7 @@ public class YSMBinaryDeserializer implements AutoCloseable{
             }
         }
 
-        List<RawYsmModel.RawTexture> tempTextures = new ArrayList<>();
+        Map<String, RawYsmModel.RawTexture> tempTextures = new HashMap<>();
         int customTextureCount = reader.readVarInt();
         for (int i = 0; i < customTextureCount; ++i) {
             RawYsmModel.RawTexture tex = new RawYsmModel.RawTexture();
@@ -222,13 +227,8 @@ public class YSMBinaryDeserializer implements AutoCloseable{
                 tex.subTextures.add(sub);
             }
 
-            // 特殊處理一下
-            if ("/ARROW\\".equals(tex.name))
-                model.projectiles.get("minecraft:arrow").textures.put(tex.name, tex);
-
-            model.mainEntity.textures.put(tex.name, tex);
-
-            tempTextures.add(tex);
+            addLegacyTexture(tex);
+            tempTextures.put(tex.name, tex);
         }
 
         if (format > 9) {
@@ -268,18 +268,15 @@ public class YSMBinaryDeserializer implements AutoCloseable{
         for (int i = 0; i < animationTableSize; ++i) {
             int animationId = reader.readVarInt();
             String animationHash = reader.readString();
-            if (tempAnims.get(animationId) == null) {
-                "".hashCode();
-
-            }
-            tempAnims.get(animationId).fileHash = animationHash;
+            RawYsmModel.RawAnimationFile animation = tempAnims.get(animationId);
+            if (animation != null) animation.fileHash = animationHash;
         }
 
         int textureTableSize = reader.readVarInt();
         for (int i = 0; i < textureTableSize; ++i) {
             String textureName = reader.readString();
             String textureHash = reader.readString();
-            RawYsmModel.RawTexture tex = model.mainEntity.textures.get(textureName);
+            RawYsmModel.RawTexture tex = tempTextures.get(textureName);
             if (tex != null) {
                 tex.hash = textureHash;
             }
@@ -298,16 +295,25 @@ public class YSMBinaryDeserializer implements AutoCloseable{
                 }
             }
         }
-        for (RawYsmModel.RawSubEntity value : model.projectiles.values()) {
-            for (RawYsmModel.RawTexture rawTexture : value.textures.values()) {
-                RawYsmModel.RawTexture remove = model.mainEntity.textures.remove(rawTexture.name);
-                if (remove != null) {
-                    System.out.println();
-                }
-            }
-        }
-
         parseYSMJson();
+    }
+
+    private RawYsmModel.RawSubEntity legacyArrow() {
+        return model.projectiles.computeIfAbsent("minecraft:arrow", id -> {
+            RawYsmModel.RawSubEntity arrow = new RawYsmModel.RawSubEntity();
+            arrow.identifier = id;
+            return arrow;
+        });
+    }
+
+    private void addLegacyAnimation(int type, RawYsmModel.RawAnimationFile animation) {
+        var files = type == 5 ? legacyArrow().animationFiles : model.mainEntity.animationFiles;
+        files.put(YSMFolderDeserializer.getAnimKeyFromType(type), animation);
+    }
+
+    private void addLegacyTexture(RawYsmModel.RawTexture texture) {
+        boolean arrow = "arrow.png".equals(texture.name) || "/ARROW\\".equals(texture.name);
+        (arrow ? legacyArrow().textures : model.mainEntity.textures).put(texture.name, texture);
     }
 
     private void deserializeModern() {
@@ -346,7 +352,7 @@ public class YSMBinaryDeserializer implements AutoCloseable{
             animRef.fileHash = hash;
         }
 
-        parseAnimationControllers(model.mainEntity.animationControllerFiles, null);
+        parseAnimationControllers(model.mainEntity.animationControllerFiles, true);
         parseTextureFiles(model.mainEntity.textures);
 
         int modelTotalCount = reader.readVarInt();
@@ -368,25 +374,18 @@ public class YSMBinaryDeserializer implements AutoCloseable{
 
     private void parseSubEntity(Map<String, RawYsmModel.RawSubEntity> targetMap, String categoryName, int index) {
         RawYsmModel.RawSubEntity subEntity = new RawYsmModel.RawSubEntity();
-        String subModuleName = "";
+        subEntity.identifier = categoryName + "_" + index;
         if (format <= 26) {
-            subModuleName = reader.readString();
-            subEntity.identifier = subModuleName;
-        } else {
-            subEntity.identifier = categoryName + "_" + index; // >=26沒有Header Name
+            subEntity.matchIds = new String[]{reader.readString()};
         }
         int animationCount = reader.readVarInt();
         for (int i = 0; i < animationCount; ++i) {
             String hash = reader.readString();
             RawYsmModel.RawAnimationFile rawAnimationFile = parseAnimations();
-            subEntity.animationFiles.put(
-                    categoryName,
-                    rawAnimationFile
-            );
+            subEntity.animationFiles.put("sub_anim_" + i, rawAnimationFile);
             rawAnimationFile.fileHash = hash;
         }
-        int separator = reader.readVarInt();
-        if (separator != 0) throw new RuntimeException("Separator != 0");
+        parseAnimationControllers(subEntity.animationControllerFiles, false);
 
         RawYsmModel.RawTexture baseTex = new RawYsmModel.RawTexture();
         SpecialImageResult imgRes = parseSpecialImage();
@@ -420,9 +419,11 @@ public class YSMBinaryDeserializer implements AutoCloseable{
 
 
         if (format > 26) {
-            int footerFlag = reader.readVarInt(); // always 01
-            String footerSubModuleName = reader.readString();
-            subEntity.identifier = footerSubModuleName;
+            int matchCount = reader.readVarInt();
+            subEntity.matchIds = new String[matchCount];
+            for (int i = 0; i < matchCount; i++) {
+                subEntity.matchIds[i] = reader.readString();
+            }
         }
 
         targetMap.put(subEntity.identifier, subEntity);
@@ -529,6 +530,7 @@ public class YSMBinaryDeserializer implements AutoCloseable{
             }
         }
 
+        if (isNewVersionYsm == 0 && format <= 15) return;
         model.properties.widthScale = reader.readFloat();
         model.properties.heightScale = reader.readFloat();
 
@@ -756,7 +758,7 @@ public class YSMBinaryDeserializer implements AutoCloseable{
         }
     }
 
-    private void parseAnimationControllers(List<RawYsmModel.RawAnimationControllerFile> targetList, List<RawYsmModel.RawAnimationController> outTempList) {
+    private void parseAnimationControllers(List<RawYsmModel.RawAnimationControllerFile> targetList, boolean readName) {
         int controllerCount = reader.readVarInt();
         for (int i = 0; i < controllerCount; i++) {
             RawYsmModel.RawAnimationControllerFile file = new RawYsmModel.RawAnimationControllerFile();
@@ -765,7 +767,7 @@ public class YSMBinaryDeserializer implements AutoCloseable{
                 file.legacyUnknownInt = reader.readVarInt();
                 file.name = "legacy_controller_" + i;
             } else {
-                file.name = reader.readString();
+                if (readName) file.name = reader.readString();
                 file.hash = reader.readString();
             }
 
@@ -916,10 +918,7 @@ public class YSMBinaryDeserializer implements AutoCloseable{
                     model.mainEntity.armModel = tempMainModel;
                     break;
                 case 3:
-                    RawYsmModel.RawSubEntity subEntity = new RawYsmModel.RawSubEntity();
-                    subEntity.model = tempMainModel;
-                    subEntity.identifier = "minecraft:arrow";
-                    model.projectiles.put(subEntity.identifier, subEntity);
+                    legacyArrow().model = tempMainModel;
                     break;
                 default:
                     throw new RuntimeException("Unknown model type: " + tempMainModel.modelType);

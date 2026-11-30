@@ -80,7 +80,7 @@ public class YSMFolderDeserializer implements AutoCloseable {
             byte[] data = null;
 
             if (inMemoryFiles == null) {
-                Path target = rootPath.resolve(relativePath);
+                Path target = rootPath.resolve(normalizedPath);
                 if (Files.exists(target) && Files.isRegularFile(target)) {
                     data = Files.readAllBytes(target);
                 }
@@ -886,6 +886,7 @@ public class YSMFolderDeserializer implements AutoCloseable {
     private void parseGlobalResources() {
         if (inMemoryFiles != null) {
             for (Map.Entry<String, byte[]> entry : inMemoryFiles.entrySet()) {
+                readFilesMd5Map.computeIfAbsent(entry.getKey(), key -> md5Hex(entry.getValue()));
                 processGlobalResourceFile(entry.getKey(), entry.getValue());
             }
         } else {

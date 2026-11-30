@@ -31,11 +31,17 @@ public final class DeflateUtil {
         final byte[] buf = new byte[1024];
         final Inflater inflater = new Inflater();
         inflater.setInput(input, 0, input.length);
-        while (!inflater.finished()) {
-            final int resultLength = inflater.inflate(buf);
-            stream.write(buf, 0, resultLength);
+        try {
+            while (!inflater.finished()) {
+                final int resultLength = inflater.inflate(buf);
+                if (resultLength == 0 && !inflater.finished()) {
+                    throw new DataFormatException("Incomplete or unsupported deflate stream");
+                }
+                stream.write(buf, 0, resultLength);
+            }
+        } finally {
+            inflater.end();
         }
-        inflater.end();
         return stream.toByteArray();
     }
 }

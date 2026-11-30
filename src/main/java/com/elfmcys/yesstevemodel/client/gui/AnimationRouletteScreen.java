@@ -2,30 +2,18 @@ package com.elfmcys.yesstevemodel.client.gui;
 
 import com.elfmcys.yesstevemodel.client.event.AnimationLockEvent;
 import com.elfmcys.yesstevemodel.client.gui.custom.ExtraAnimationButtons;
-import com.elfmcys.yesstevemodel.YesSteveModel;
 import com.elfmcys.yesstevemodel.capability.PlayerCapability;
 import com.elfmcys.yesstevemodel.capability.PlayerCapabilityProvider;
 import com.elfmcys.yesstevemodel.resource.models.ModelProperties;
-import com.elfmcys.yesstevemodel.client.gui.button.AnimationSlider;
-import com.elfmcys.yesstevemodel.client.gui.button.ConfigCheckBox;
 import com.elfmcys.yesstevemodel.client.gui.button.FlatColorButton;
-import com.elfmcys.yesstevemodel.client.gui.button.FlatIconButton;
 import com.elfmcys.yesstevemodel.client.input.AnimationRouletteKey;
 import com.elfmcys.yesstevemodel.client.input.ExtraAnimationKey;
 import com.elfmcys.yesstevemodel.client.model.ModelAssembly;
 import com.elfmcys.yesstevemodel.config.GeneralConfig;
-import com.elfmcys.yesstevemodel.config.ServerConfig;
 import com.elfmcys.yesstevemodel.geckolib3.core.AnimatableEntity;
 import com.elfmcys.yesstevemodel.geckolib3.core.molang.util.StringPool;
-import com.elfmcys.yesstevemodel.geckolib3.resource.GeckoLibCache;
-import com.elfmcys.yesstevemodel.client.gui.custom.AbstractConfig;
-import com.elfmcys.yesstevemodel.client.gui.custom.configs.CheckboxConfig;
-import com.elfmcys.yesstevemodel.client.gui.custom.configs.RadioConfig;
-import com.elfmcys.yesstevemodel.client.gui.custom.configs.RangeConfig;
-import com.elfmcys.yesstevemodel.molang.parser.ParseException;
 import com.elfmcys.yesstevemodel.network.NetworkHandler;
 import com.elfmcys.yesstevemodel.network.message.C2SPlayAnimationPacket;
-import com.elfmcys.yesstevemodel.network.message.C2SRequestExecuteMolangPacket;
 import com.elfmcys.yesstevemodel.util.data.OrderedStringMap;
 import com.google.common.collect.Lists;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -34,10 +22,8 @@ import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.*;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Renderable;
-import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
@@ -51,9 +37,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
-import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.commons.lang3.tuple.MutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
@@ -61,7 +45,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 import java.util.*;
-import java.util.function.Consumer;
 
 @OnlyIn(Dist.CLIENT)
 public class AnimationRouletteScreen extends Screen {
@@ -69,14 +52,6 @@ public class AnimationRouletteScreen extends Screen {
     private static final String SUBMENU_PREFIX = "#";
 
     private static final String RETURN_KEY = "#return";
-
-    private static final String CONFIG_TITLE_FORMAT = "properties.extra_animation_buttons.%s.config_forms.%d.title";
-
-    private static final String CONFIG_DESC_FORMAT = "properties.extra_animation_buttons.%s.config_forms.%d.description";
-
-    private static final String CONFIG_LABEL_FORMAT = "properties.extra_animation_buttons.%s.config_forms.%d.labels.%d";
-
-    private static final int ITEMS_PER_PAGE = 8;
 
     private static final LinkedList<Pair<String, Integer>> navigationStack = Lists.newLinkedList();
 
@@ -90,19 +65,7 @@ public class AnimationRouletteScreen extends Screen {
 
     private int hoveredConfigIndex;
 
-    private ExtraAnimationButtons currentConfigGroup;
-
     private Pair<String, Integer> currentNavEntry;
-
-    private int configScrollOffset;
-
-    private int maxConfigScroll;
-
-    @Nullable
-    private FlatColorButton scrollUpButton;
-
-    @Nullable
-    private FlatColorButton scrollDownButton;
 
     private final OrderedStringMap<String, String> currentProperties;
 
@@ -120,9 +83,6 @@ public class AnimationRouletteScreen extends Screen {
         super(Component.literal("Animation Roulette GUI"));
         this.hoveredIndex = -1;
         this.hoveredConfigIndex = -1;
-        this.currentConfigGroup = null;
-        this.configScrollOffset = 0;
-        this.maxConfigScroll = 0;
         this.renderContext = modelAssembly;
         this.timingConfig = modelAssembly.getModelData().getModelProperties();
         this.animatableModel = animatableEntity;
@@ -143,9 +103,6 @@ public class AnimationRouletteScreen extends Screen {
         super(Component.literal("Animation Roulette GUI"));
         this.hoveredIndex = -1;
         this.hoveredConfigIndex = -1;
-        this.currentConfigGroup = null;
-        this.configScrollOffset = 0;
-        this.maxConfigScroll = 0;
         this.renderContext = modelAssembly;
         this.timingConfig = modelAssembly.getModelData().getModelProperties();
         this.animatableModel = animatableEntity;
@@ -167,6 +124,15 @@ public class AnimationRouletteScreen extends Screen {
         navigationStack.clear();
         navigationStack.add(MutablePair.of(StringPool.EMPTY, this.currentNavEntry.getRight()));
         this.currentNavEntry = navigationStack.peekLast();
+    }
+
+    public static void open(String modelId, ModelAssembly model, AnimatableEntity<?> entity, @Nullable Screen parent) {
+        ModelProperties properties = model.getModelData().getModelProperties();
+        if (!properties.getExtraAnimation().isEmpty()) {
+            Minecraft.getInstance().setScreen(new AnimationRouletteScreen(modelId, model, entity));
+        } else if (!properties.getExtraAnimationButtons().isEmpty()) {
+            Minecraft.getInstance().setScreen(new ModelSettingsScreen(model, entity, parent, null));
+        }
     }
 
     public void init() {
@@ -206,198 +172,21 @@ public class AnimationRouletteScreen extends Screen {
         addRenderableWidget(new FlatColorButton(this.centerX + 125, this.centerY - 70, 145, 22, Component.translatable("gui.yes_steve_model.model.return"), button5 -> {
             navigateBack();
         }));
-        if (this.currentConfigGroup != null) {
-            this.scrollUpButton = new FlatColorButton(this.centerX + 242, this.centerY - 46, 28, 60, Component.literal("↑"), button6 -> {
-                scrollConfigUp(50);
-                if (this.configScrollOffset == 0 && this.scrollUpButton != null) {
-                    this.scrollUpButton.active = false;
-                }
-                if (this.scrollDownButton != null) {
-                    this.scrollDownButton.active = true;
-                }
-            });
-            this.scrollDownButton = new FlatColorButton(this.centerX + 242, this.centerY + 50, 28, 60, Component.literal("↓"), button7 -> {
-                scrollConfigDown(50);
-                if (this.configScrollOffset == this.maxConfigScroll && this.scrollDownButton != null) {
-                    this.scrollDownButton.active = false;
-                }
-                if (this.scrollUpButton != null) {
-                    this.scrollUpButton.active = true;
-                }
-            });
-            addRenderableWidget(this.scrollUpButton);
-            addRenderableWidget(this.scrollDownButton);
-            int[] iArr = {-46};
-            int[] iArr2 = {0};
-            for (AbstractConfig config : this.currentConfigGroup.getConfigForms()) {
-                renderConfigFormItem(config, iArr, iArr2);
-            }
+        if (!this.renderGroups.isEmpty()) {
+            addRenderableWidget(new FlatColorButton(this.centerX + 125, this.centerY - 44, 145, 20,
+                    Component.translatable("gui.yes_steve_model.model_settings.title"), button -> showConfigGroup(null)));
         }
-    }
-
-    private void renderConfigFormItem(AbstractConfig abstractConfig, int[] iArr, int[] iArr2) {
-        if (abstractConfig instanceof CheckboxConfig config) {
-            executeExpression(abstractConfig.getValue(), str -> {
-                if (this.minecraft != null) {
-                    this.minecraft.execute(() -> {
-                        addRenderableWidget(createCheckbox(config, str, iArr, iArr2));
-                        iArr[0] = iArr[0] + 14;
-                        iArr2[0] = iArr2[0] + 1;
-                        this.maxConfigScroll = Math.max(0, iArr[0] - 110);
-                    });
-                }
-            });
-        }
-        if (abstractConfig instanceof RangeConfig config) {
-            executeExpression(abstractConfig.getValue(), str2 -> {
-                if (this.minecraft != null) {
-                    this.minecraft.execute(() -> {
-                        addRenderableWidget(createSlider(config, str2, iArr, iArr2));
-                        iArr[0] = iArr[0] + 17;
-                        iArr2[0] = iArr2[0] + 1;
-                        this.maxConfigScroll = Math.max(0, iArr[0] - 110);
-                    });
-                }
-            });
-        }
-        if (abstractConfig instanceof RadioConfig config) {
-            executeExpression(abstractConfig.getValue(), str3 -> {
-                if (this.minecraft != null) {
-                    this.minecraft.execute(() -> {
-                        renderRadioGroup(config, str3, iArr, iArr2);
-                    });
-                }
-            });
-        }
-    }
-
-    private void renderRadioGroup(RadioConfig radioConfig, String str, int[] iArr, int[] iArr2) {
-        int iRound = Math.round(parseFloatValue(str));
-        OrderedStringMap<String, String> orderedStringMap = radioConfig.getLabels();
-        if (iRound < 0 || orderedStringMap.size() < iRound) {
-            iRound = 0;
-        }
-        int iMax = 0;
-        int i = 0;
-        for (String s : orderedStringMap.getKeys()) {
-            iMax = Math.max(iMax, this.font.width(ModelMetadataPresenter.getLocalizedModelString(this.renderContext, CONFIG_LABEL_FORMAT.formatted(this.currentConfigGroup.getId(), iArr2[0], i), s)) + 16);
-            i++;
-        }
-        if (iMax == 0) {
-            iMax = 115;
-        }
-        int iMax2 = Math.max(1, 115 / iMax);
-        String str2 = ModelMetadataPresenter.getLocalizedModelString(this.renderContext, CONFIG_TITLE_FORMAT.formatted(this.currentConfigGroup.getId(), iArr2[0]), radioConfig.getTitle());
-        String str3 = ModelMetadataPresenter.getLocalizedModelString(this.renderContext, CONFIG_DESC_FORMAT.formatted(this.currentConfigGroup.getId(), iArr2[0]), radioConfig.getDescription());
-        MutableComponent mutableComponentLiteral = Component.literal(str2);
-        Tooltip tooltipCreate = Tooltip.create(Component.literal(str3));
-        int size = ((((orderedStringMap.size() - 1) / iMax2) + 1) * 14) + 14;
-        FlatIconButton iconButton = new FlatIconButton(this.centerX + 125, this.centerY + iArr[0], size, mutableComponentLiteral);
-        iconButton.setTooltip(tooltipCreate);
-        addRenderableOnly(iconButton);
-        int rowY = iArr[0] + 14;
-        int idx = 0;
-        while (idx < orderedStringMap.size()) {
-            MutableComponent mutableComponentLiteral2 = Component.literal(ModelMetadataPresenter.getLocalizedModelString(this.renderContext, CONFIG_LABEL_FORMAT.formatted(this.currentConfigGroup.getId(), iArr2[0], idx), orderedStringMap.getKeyAt(idx)));
-            String str4 = orderedStringMap.getValueAt(idx);
-            boolean isSelected = iRound == idx;
-            int iRound2 = Math.round(110.0f / iMax2);
-            ConfigCheckBox configCheckBox = new ConfigCheckBox(this.centerX + 127 + (iRound2 * (idx % iMax2)), this.centerY + rowY, iRound2, mutableComponentLiteral2, bool -> {
-                executeExpression(str4, null);
-                if (!GeckoLibCache.isRoamingVariableAssignment(str4) && NetworkHandler.isClientConnected() && !ServerConfig.LOW_BANDWIDTH_USAGE.get()) {
-                    NetworkHandler.sendToServer(new C2SRequestExecuteMolangPacket(str4, this.animatableModel.getEntity().getId()));
-                }
-                init();
-            });
-            configCheckBox.setStateTriggered(isSelected);
-            addRenderableWidget(configCheckBox);
-            if (idx % iMax2 == iMax2 - 1) {
-                rowY += 14;
-            }
-            idx++;
-        }
-        iArr[0] = iArr[0] + size + 3;
-        iArr2[0] = iArr2[0] + 1;
-        this.maxConfigScroll = Math.max(0, iArr[0] - 110);
-    }
-
-    @NotNull
-    private AnimationSlider createSlider(RangeConfig rangeConfig, String str, int[] iArr, int[] iArr2) {
-        String str2 = ModelMetadataPresenter.getLocalizedModelString(this.renderContext, CONFIG_TITLE_FORMAT.formatted(this.currentConfigGroup.getId(), iArr2[0]), rangeConfig.getTitle());
-        String str3 = ModelMetadataPresenter.getLocalizedModelString(this.renderContext, CONFIG_DESC_FORMAT.formatted(this.currentConfigGroup.getId(), iArr2[0]), rangeConfig.getDescription());
-        MutableComponent mutableComponentLiteral = Component.literal(str2);
-        Tooltip tooltipCreate = Tooltip.create(Component.literal(str3));
-        AnimationSlider animationSlider = new AnimationSlider(this.centerX + 125, this.centerY + iArr[0], mutableComponentLiteral, parseFloatValue(str), this.animatableModel, rangeConfig.getValue(), rangeConfig.getStep(), rangeConfig.getMin(), rangeConfig.getMax());
-        animationSlider.setTooltip(tooltipCreate);
-        return animationSlider;
-    }
-
-    @NotNull
-    private ConfigCheckBox createCheckbox(CheckboxConfig checkboxConfig, String str, int[] iArr, int[] iArr2) throws NumberFormatException {
-        String str3 = ModelMetadataPresenter.getLocalizedModelString(this.renderContext, CONFIG_TITLE_FORMAT.formatted(this.currentConfigGroup.getId(), iArr2[0]), checkboxConfig.getTitle());
-        String str4 = ModelMetadataPresenter.getLocalizedModelString(this.renderContext, CONFIG_DESC_FORMAT.formatted(this.currentConfigGroup.getId(), iArr2[0]), checkboxConfig.getDescription());
-        MutableComponent mutableComponentLiteral = Component.literal(str3);
-        Tooltip tooltipCreate = Tooltip.create(Component.literal(str4));
-        float parsedValue = parseFloatValue(str);
-        ConfigCheckBox configCheckBox = new ConfigCheckBox(this.centerX + 125, this.centerY + iArr[0], mutableComponentLiteral, bool -> {
-            String str2 = checkboxConfig.getValue() + "=" + (bool ? "1" : "0");
-            executeExpression(str2, null);
-            if (!GeckoLibCache.isRoamingVariableAssignment(str2) && NetworkHandler.isClientConnected() && !ServerConfig.LOW_BANDWIDTH_USAGE.get()) {
-                NetworkHandler.sendToServer(new C2SRequestExecuteMolangPacket(str2, this.animatableModel.getEntity().getId()));
-            }
-        }) {
-            @Override
-            public void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-                guiGraphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), -280804798);
-                super.renderWidget(guiGraphics, mouseX, mouseY, partialTick);
-            }
-        };
-        configCheckBox.setStateTriggered(parsedValue > 0.0f);
-        configCheckBox.setTooltip(tooltipCreate);
-        return configCheckBox;
-    }
-
-    private float parseFloatValue(String str) throws NumberFormatException {
-        float value;
-        if ("null".equals(str)) {
-            value = 0.0f;
-        } else if (NumberUtils.isParsable(str)) {
-            value = Float.parseFloat(str);
-        } else if (BooleanUtils.toBooleanObject(str) != null) {
-            value = BooleanUtils.toBoolean(str) ? 1.0f : 0.0f;
-        } else {
-            value = 0.0f;
-        }
-        return value;
     }
 
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         renderRadialBackground(guiGraphics.pose(), mouseX, mouseY);
-        int scrolledMouseY;
         guiGraphics.drawCenteredString(this.font, Component.translatable("gui.yes_steve_model.roulette.path", StringUtils.joinWith(" > ", navigationStack.stream().map(Pair::getLeft).toArray())), this.centerX + 195, this.centerY - 100, 16777215);
         renderRadialButtons(guiGraphics);
         renderPageInfo(guiGraphics);
-        for (Renderable renderable : this.renderables) {
-            if (!(renderable instanceof ISpecialWidget)) {
-                renderable.render(guiGraphics, mouseX, mouseY, partialTick);
-            }
+        for (var renderable : this.renderables) {
+            renderable.render(guiGraphics, mouseX, mouseY, partialTick);
         }
-        guiGraphics.enableScissor(0, this.centerY - 46, this.width, this.centerY + 110);
-        if (mouseY < this.centerY - 46 || this.centerY + 110 < mouseY) {
-            scrolledMouseY = -1000;
-        } else {
-            scrolledMouseY = mouseY + this.configScrollOffset;
-        }
-        guiGraphics.pose().pushPose();
-        guiGraphics.pose().translate(0.0f, -this.configScrollOffset, 0.0f);
-        for (Renderable renderable2 : this.renderables) {
-            if (renderable2 instanceof ISpecialWidget) {
-                renderable2.render(guiGraphics, mouseX, scrolledMouseY, partialTick);
-            }
-        }
-        guiGraphics.pose().popPose();
-        guiGraphics.disableScissor();
-        renderHoverTooltip(guiGraphics, mouseX, scrolledMouseY);
+        renderHoverTooltip(guiGraphics, mouseX, mouseY);
     }
 
     private void renderHoverTooltip(GuiGraphics guiGraphics, int mouseX, int mouseY) {
@@ -409,14 +198,6 @@ public class AnimationRouletteScreen extends Screen {
         }
     }
 
-    private void executeExpression(String str, @Nullable Consumer<String> consumer) {
-        try {
-            this.animatableModel.executeExpression(GeckoLibCache.parseSimpleExpression(str), true, false, consumer);
-        } catch (ParseException e) {
-            YesSteveModel.LOGGER.error(e);
-        }
-    }
-
     private void renderPageInfo(GuiGraphics guiGraphics) {
         guiGraphics.fill(this.centerX + 157, this.centerY - 87, this.centerX + 238, this.centerY - 72, 0, -822083584);
         if (ChatFormatting.AQUA.getColor() != null) {
@@ -425,23 +206,9 @@ public class AnimationRouletteScreen extends Screen {
     }
 
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (scrollY < 0.0d) {
-            if (mouseX < this.centerX + 110) {
-                nextPage();
-                return true;
-            }
-            scrollConfigDown(20);
-            return true;
-        }
-        if (scrollY <= 0.0d) {
-            return false;
-        }
-        if (mouseX < this.centerX + 110) {
-            previousPage();
-            return true;
-        }
-        scrollConfigUp(20);
-        return true;
+        if (scrollY < 0) nextPage();
+        if (scrollY > 0) previousPage();
+        return scrollY != 0;
     }
 
     private void previousPage() {
@@ -452,14 +219,6 @@ public class AnimationRouletteScreen extends Screen {
         if (this.currentProperties.size() > (this.currentNavEntry.getRight() + 1) * 8) {
             this.currentNavEntry.setValue(this.currentNavEntry.getRight() + 1);
         }
-    }
-
-    private void scrollConfigUp(int i) {
-        this.configScrollOffset = Math.max(0, this.configScrollOffset - i);
-    }
-
-    private void scrollConfigDown(int i) {
-        this.configScrollOffset = Math.min(this.maxConfigScroll, this.configScrollOffset + i);
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -473,6 +232,7 @@ public class AnimationRouletteScreen extends Screen {
             } else {
                 playAnimation(str);
             }
+            return true;
         } else if (-1 < this.hoveredConfigIndex && this.hoveredConfigIndex < this.currentProperties.size()) {
             getMinecraft().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0f));
             String str2 = this.currentProperties.getValueAt(this.hoveredConfigIndex);
@@ -480,24 +240,11 @@ public class AnimationRouletteScreen extends Screen {
                 String strSubstring = str2.substring(SUBMENU_PREFIX.length());
                 if (this.renderGroups.containsKey(strSubstring)) {
                     showConfigGroup(strSubstring);
-                }
-            }
-        }
-        for (GuiEventListener guiEventListener : children()) {
-            double scrolledMouseY = mouseY;
-            if (guiEventListener instanceof ISpecialWidget) {
-                scrolledMouseY = mouseY + this.configScrollOffset;
-            }
-            if (guiEventListener.mouseClicked(mouseX, scrolledMouseY, button)) {
-                setFocused(guiEventListener);
-                if (button == 0) {
-                    setDragging(true);
                     return true;
                 }
-                return true;
             }
         }
-        return false;
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
@@ -508,11 +255,8 @@ public class AnimationRouletteScreen extends Screen {
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
-    private void showConfigGroup(String str) {
-        this.currentConfigGroup = this.renderGroups.get(str);
-        this.configScrollOffset = 0;
-        this.maxConfigScroll = 0;
-        init();
+    private void showConfigGroup(@Nullable String id) {
+        getMinecraft().setScreen(new ModelSettingsScreen(this.renderContext, this.animatableModel, this, id));
     }
 
     private void playAnimation(String str) {

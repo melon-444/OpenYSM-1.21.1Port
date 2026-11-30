@@ -78,6 +78,12 @@ public final class PlayerCapability extends CustomPlayerEntity {
     }
 
     @Override
+    @Nullable
+    public Struct getPropertyContainer() {
+        return getServerVarContainer();
+    }
+
+    @Override
     public void onModelLoaded(ModelAssembly context) {
         super.onModelLoaded(context);
         this.currentModelHashId = getModelAssembly().getModelData().getHashId();

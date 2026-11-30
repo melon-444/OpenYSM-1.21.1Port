@@ -40,6 +40,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.Nullable;
 import rip.ysm.security.YSMByteBuf;
 import rip.ysm.security.YsmCrypt;
+import rip.ysm.legacy.YesModelUtils;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -452,10 +453,6 @@ public final class ServerModelManager {
             Set<String> validCacheFiles = new HashSet<>();
 
             packs.clear();
-            scanDirectoryPacks(BUILT);
-            scanDirectoryPacks(CUSTOM);
-            scanDirectoryPacks(AUTH);
-
             scanDirectoryModels(BUILT, CACHE_SERVER, loadedModels, authIds, validCacheFiles, false);
             scanDirectoryModels(CUSTOM, CACHE_SERVER, loadedModels, authIds, validCacheFiles, false);
             scanDirectoryModels(AUTH, CACHE_SERVER, loadedModels, authIds, validCacheFiles, true);
@@ -482,96 +479,77 @@ public final class ServerModelManager {
         }
     }
 
-    private static void scanDirectoryModels(Path baseDir, Path cacheDir, Map<String, ServerModelData> loaded, Set<String> authIds, Set<String> validCaches, boolean isAuth) {
-        if (baseDir == null || !Files.isDirectory(baseDir)) return;
-        try (Stream<Path> stream = Files.walk(baseDir)) {
-            stream.forEach(path -> {
-                String fileName = path.getFileName().toString();
-                try {
-                    if (fileName.equals("ysm.json")) {
-                        Path modelDir = path.getParent();
-                        // 提取相對路徑作為ID
-                        String modelId = baseDir.relativize(modelDir).toString().replace('\\', '/');
-
-                        try (YSMFolderDeserializer deserializer = new YSMFolderDeserializer(modelDir)) {
-                            RawYsmModel rawModel = deserializer.deserialize();
-                            ServerModelData data = processAndCacheModel(modelId, rawModel, cacheDir, isAuth, validCaches);
-                            if (data != null) {
-                                loaded.put(modelId, data);
-                                if (isAuth) authIds.add(modelId);
-                            }
-                        }
-                    } else if (fileName.endsWith(".ysm")) {
-                        String relativePath = baseDir.relativize(path).toString().replace('\\', '/');
-                        String modelId = /*relativePath.substring(0, relativePath.length() - 4)*/relativePath;
-                        byte[] raw = Files.readAllBytes(path);
-                        byte[] decrypted = YsmCrypt.decryptYsmFile(raw);
-                        try (YSMBinaryDeserializer deserializer = new YSMBinaryDeserializer(decrypted)) {
-                            RawYsmModel rawModel = deserializer.deserializeKeepOpen();
-                            deserializer.parseYSMFooter(rawModel); //只用于gui展示数据
-                            ServerModelData data = processAndCacheModel(modelId, rawModel, cacheDir, isAuth, validCaches);
-                            if (data != null) {
-                                loaded.put(modelId, data);
-                                if (isAuth) authIds.add(modelId);
-                            }
-                        }
-                    }
-                } catch (Exception e) {
-                    YesSteveModel.LOGGER.error("Failed to load model at: " + path, e);
+    private static void scanDirectoryModels(Path baseDir, Path cacheDir, Map<String, ServerModelData> loaded, Set<String> authIds, Set<String> validCaches, boolean isAuth) throws IOException {
+        new ModelSourceScanner((modelId, path) -> {
+            try {
+                ServerModelData data = processAndCacheModel(modelId, readModel(path), cacheDir, isAuth, validCaches);
+                if (data != null) {
+                    loaded.put(modelId, data);
+                    if (isAuth) authIds.add(modelId);
                 }
-            });
-        } catch (Exception e) {
-            YesSteveModel.LOGGER.error("Failed to walk directory: " + baseDir, e);
+            } catch (Exception e) {
+                YesSteveModel.LOGGER.error("Failed to load model {} from {}", modelId, path.toUri(), e);
+            }
+        }, ServerModelManager::readPack).scan(baseDir);
+    }
+
+    private static RawYsmModel readModel(Path path) throws Exception {
+        if (Files.isDirectory(path)) {
+            try (var reader = new YSMFolderDeserializer(path)) {
+                return reader.deserialize();
+            }
+        }
+        byte[] raw = Files.readAllBytes(path);
+        int version = YesModelUtils.getYsmCryptoVersion(raw);
+        if (version == 1 || version == 2) {
+            try (var reader = new YSMFolderDeserializer(YesModelUtils.input(raw))) {
+                return reader.deserialize();
+            }
+        }
+        try (var reader = new YSMBinaryDeserializer(YsmCrypt.decryptYsmFile(raw))) {
+            RawYsmModel model = reader.deserializeKeepOpen();
+            reader.parseYSMFooter(model);
+            return model;
         }
     }
 
-    private static void scanDirectoryPacks(Path baseDir) {
-        if (baseDir == null || !Files.isDirectory(baseDir)) return;
-        try (var stream = Files.walk(baseDir, 1)) {
-            stream.filter(Files::isDirectory).forEach(path -> {
-                if (path.equals(baseDir)) return;
-                Path packJson = path.resolve("ysm-pack.json");
-                if (Files.exists(packJson)) {
-                    try {
-                        ServerPackData packData = new ServerPackData();
-                        packData.folderPath = baseDir.toFile().toURI().relativize(path.toFile().toURI()).getPath();
+    private static void readPack(String folderId, Path path) {
+        Path packJson = path.resolve("ysm-pack.json");
+        try {
+            ServerPackData packData = new ServerPackData();
+            packData.folderPath = folderId;
 
-                        String jsonStr = Files.readString(packJson, StandardCharsets.UTF_8);
-                        JsonObject json = JsonParser.parseString(jsonStr).getAsJsonObject();
-                        if (json.has("name")) packData.name = json.get("name").getAsString();
-                        if (json.has("description")) packData.description = json.get("description").getAsString();
+            String jsonStr = Files.readString(packJson, StandardCharsets.UTF_8);
+            JsonObject json = JsonParser.parseString(jsonStr).getAsJsonObject();
+            if (json.has("name")) packData.name = json.get("name").getAsString();
+            if (json.has("description")) packData.description = json.get("description").getAsString();
 
-                        if (json.has("lang") && json.get("lang").isJsonObject()) {
-                            packData.lang = new HashMap<>();
-                            JsonObject langObj = json.getAsJsonObject("lang");
-                            for (Map.Entry<String, JsonElement> entry : langObj.entrySet()) {
-                                if (entry.getValue().isJsonObject()) {
-                                    Map<String, String> translations = new HashMap<>();
-                                    for (Map.Entry<String, JsonElement> transEntry : entry.getValue().getAsJsonObject().entrySet()) {
-                                        translations.put(transEntry.getKey(), transEntry.getValue().getAsString());
-                                    }
-                                    packData.lang.put(entry.getKey(), translations);
-                                }
-                            }
+            if (json.has("lang") && json.get("lang").isJsonObject()) {
+                packData.lang = new HashMap<>();
+                JsonObject langObj = json.getAsJsonObject("lang");
+                for (Map.Entry<String, JsonElement> entry : langObj.entrySet()) {
+                    if (entry.getValue().isJsonObject()) {
+                        Map<String, String> translations = new HashMap<>();
+                        for (Map.Entry<String, JsonElement> transEntry : entry.getValue().getAsJsonObject().entrySet()) {
+                            translations.put(transEntry.getKey(), transEntry.getValue().getAsString());
                         }
-
-                        Path packPng = path.resolve("ysm-pack.png");
-                        if (Files.exists(packPng)) {
-                            byte[] data = Files.readAllBytes(packPng);
-                            int[] dims = getPngDimensions(data);
-                            packData.iconData = data;
-                            packData.iconWidth = dims[0];
-                            packData.iconHeight = dims[1];
-                            packData.iconFormat = 2; // 2=PNG
-                        }
-                        packs.put(packData.folderPath, packData);
-                    } catch (Exception e) {
-                        YesSteveModel.LOGGER.error("Failed to load pack metadata: " + packJson, e);
+                        packData.lang.put(entry.getKey(), translations);
                     }
                 }
-            });
+            }
+
+            Path packPng = path.resolve("ysm-pack.png");
+            if (Files.exists(packPng)) {
+                byte[] data = Files.readAllBytes(packPng);
+                int[] dims = getPngDimensions(data);
+                packData.iconData = data;
+                packData.iconWidth = dims[0];
+                packData.iconHeight = dims[1];
+                packData.iconFormat = 2; // 2=PNG
+            }
+            packs.put(packData.folderPath, packData);
         } catch (Exception e) {
-            YesSteveModel.LOGGER.error("Failed to walk directory for packs: " + baseDir, e);
+            YesSteveModel.LOGGER.error("Failed to load pack metadata: " + packJson, e);
         }
     }
 
@@ -583,12 +561,18 @@ public final class ServerModelManager {
         return new int[]{width, height};
     }
 
+    private static long[] transferHashes(String modelId, String modelHash) {
+        // The client indexes transfers by this pair. Copies with different IDs need separate entries.
+        // Changing the payload encoding also invalidates caches made by older serializers.
+        return YsmCrypt.calculateModelHashes("2:" + modelHash + ":" + modelId, serverKey);
+    }
+
     private static ServerModelData processAndCacheModel(String modelId, RawYsmModel model, Path serverCacheDir, boolean isAuth, Set<String> validCacheFiles) {
         String sha256 = model.properties.sha256;
         if (sha256 == null || sha256.isEmpty()) return null;
 
         try {
-            long[] hashes = YsmCrypt.calculateModelHashes(sha256, serverKey);
+            long[] hashes = transferHashes(modelId, sha256);
             String cacheFileName = String.format("%016x%016x", hashes[0], hashes[1]);
             Path cacheFile = serverCacheDir.resolve(cacheFileName);
             if (!serverCacheDir.toFile().isDirectory()) {
@@ -707,12 +691,12 @@ public final class ServerModelManager {
             outBuf.writeVarInt(state.allowedModels.size());
             for (ServerModelData model : state.allowedModels) {
                 String sha256 = model.getLoadedModelData().getModelHash();
-                long[] hashes = YsmCrypt.calculateModelHashes(sha256, serverKey);
+                long[] hashes = transferHashes(model.getModelId(), sha256);
                 outBuf.writeVarLong(hashes[0]);
                 outBuf.writeVarLong(hashes[1]);
                 outBuf.writeString(model.getModelId());
-                outBuf.writeVarInt(model.isCustomSkinModel() ? 1 : 0);
                 outBuf.writeVarInt(model.isAuth() ? 1 : 0);
+                outBuf.writeVarInt(model.isCustomSkinModel() ? 1 : 0);
                 outBuf.writeVarInt(32); // format
             }
 
@@ -833,7 +817,7 @@ public final class ServerModelManager {
                 }
 
                 String sha256 = modelData.getLoadedModelData().getModelHash();
-                long[] hashes = YsmCrypt.calculateModelHashes(sha256, serverKey);
+                long[] hashes = transferHashes(modelID, sha256);
                 String cacheFileName = String.format("%016x%016x", hashes[0], hashes[1]);
                 Path cacheFile = CACHE_SERVER.resolve(cacheFileName);
 
