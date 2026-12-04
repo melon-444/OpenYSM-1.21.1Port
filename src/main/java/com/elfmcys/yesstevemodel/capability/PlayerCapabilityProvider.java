@@ -12,13 +12,12 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.capabilities.EntityCapability;
 import net.neoforged.neoforge.capabilities.ICapabilityProvider;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.registries.RegisterEvent;
+import com.elfmcys.yesstevemodel.client.compat.corpse.CorpseModelView;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.Map;
 
 @OnlyIn(Dist.CLIENT)
 public final class PlayerCapabilityProvider implements ICapabilityProvider<Entity, Void, PlayerCapability> {
@@ -28,7 +27,15 @@ public final class PlayerCapabilityProvider implements ICapabilityProvider<Entit
 
     public static final PlayerCapabilityProvider INSTANCE = new PlayerCapabilityProvider();
 
-    private final Map<Entity, PlayerCapability> cache = Collections.synchronizedMap(new IdentityHashMap<>());
+    // Render-only players never enter or leave a level. Their animation state belongs to the instance.
+    private static final AttachmentType<PlayerCapability> ANIMATION = AttachmentType.builder(holder -> {
+        Player player = (Player) holder;
+        PlayerCapability cap = new PlayerCapability(player);
+        if (player instanceof LocalPlayer && PlayerCapabilityProvider.persistedModelId != null) {
+            cap.initModelWithTexture(PlayerCapabilityProvider.persistedModelId, PlayerCapabilityProvider.persistedTextureName);
+        }
+        return cap;
+    }).build();
 
     private static volatile String persistedModelId;
     private static volatile String persistedTextureName;
@@ -44,31 +51,17 @@ public final class PlayerCapabilityProvider implements ICapabilityProvider<Entit
     @Override
     @Nullable
     public PlayerCapability getCapability(@NotNull Entity entity, Void context) {
-        if (entity instanceof Player player) {
-            PlayerCapability cap = cache.get(player);
-            if (cap != null) {
-                return cap;
-            }
-            cap = new PlayerCapability(player);
-            if (player instanceof LocalPlayer && persistedModelId != null) {
-                cap.initModelWithTexture(persistedModelId, persistedTextureName);
-            }
-            cache.put(player, cap);
-            return cap;
-        } else {
-            return cache.getOrDefault(entity, null);
-        }
-    }
-
-    public void invalidate(Entity entity) {
-        cache.remove(entity);
+        return entity instanceof Player ? entity.getData(ANIMATION) : null;
     }
 
     @EventBusSubscriber(value = Dist.CLIENT, modid = YesSteveModel.MOD_ID)
     private static class CleanupHandler {
         @SubscribeEvent
-        public static void onEntityLeaveLevel(EntityLeaveLevelEvent event) {
-            INSTANCE.invalidate(event.getEntity());
+        public static void registerAttachments(RegisterEvent event) {
+            event.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, registry -> {
+                registry.register(ResourceLocation.fromNamespaceAndPath(YesSteveModel.MOD_ID, "player_animation"), ANIMATION);
+                registry.register(ResourceLocation.fromNamespaceAndPath(YesSteveModel.MOD_ID, "corpse_view"), CorpseModelView.TYPE);
+            });
         }
 
         @SubscribeEvent

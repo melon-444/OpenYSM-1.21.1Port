@@ -4,6 +4,8 @@ import com.elfmcys.yesstevemodel.YesSteveModel;
 import com.elfmcys.yesstevemodel.capability.PlayerCapability;
 import com.elfmcys.yesstevemodel.capability.PlayerCapabilityProvider;
 import com.elfmcys.yesstevemodel.event.EntityJoinCallbackEvent;
+import com.elfmcys.yesstevemodel.client.compat.corpse.CorpseEvents;
+import com.elfmcys.yesstevemodel.client.compat.corpse.CorpseModelView;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -68,6 +70,10 @@ public class S2CSetModelAndTexturePacket implements CustomPacketPayload, IPayloa
 
     @OnlyIn(Dist.CLIENT)
     public static void applyOnClient(Entity entity, S2CSetModelAndTexturePacket other) {
+        if (CorpseEvents.isCorpse(entity)) {
+            CorpseModelView.receive(entity, other);
+            return;
+        }
         PlayerCapability cap = entity.getCapability(PlayerCapabilityProvider.PLAYER_CAP, null);
         if (cap != null) {
             cap.initModelWithTexture(other.modelId, other.textureId);

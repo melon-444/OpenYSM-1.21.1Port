@@ -23,7 +23,7 @@ public class EntityJoinCallbackEvent {
 
     @SubscribeEvent
     public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
-        if (!YesSteveModel.isAvailable()) {
+        if (!event.getLevel().isClientSide() || !YesSteveModel.isAvailable()) {
             return;
         }
         List<Consumer<Entity>> list = callbackCache.getIfPresent(event.getEntity().getId());

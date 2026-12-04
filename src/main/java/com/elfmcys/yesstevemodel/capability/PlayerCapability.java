@@ -87,7 +87,9 @@ public final class PlayerCapability extends CustomPlayerEntity {
     public void onModelLoaded(ModelAssembly context) {
         super.onModelLoaded(context);
         this.currentModelHashId = getModelAssembly().getModelData().getHashId();
-        PlayerCapabilityProvider.savePersistedModel(getModelId(),getCurrentTextureName());
+        if (isLocalPlayerModel()) {
+            PlayerCapabilityProvider.savePersistedModel(getModelId(), getCurrentTextureName());
+        }
     }
 
     @Override

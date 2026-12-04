@@ -16,8 +16,10 @@ import java.util.Set;
 
 public class MixinTweaker implements IMixinConfigPlugin {
     public MixinTweaker() {
-        ParcoolCompat.init();
-        CreateCompat.init();
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            ParcoolCompat.init();
+            CreateCompat.init();
+        }
     }
 
     @Keep

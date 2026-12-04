@@ -15,7 +15,9 @@ out
 .factorypath
 
 # gradle
-build
+build/
+# Local copy of the optional Corpse compile dependency
+/libs/corpse-neoforge-*.jar
 .gradle
 
 # other

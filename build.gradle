@@ -53,15 +53,18 @@ repositories {
     mavenCentral()
     maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
     flatDir { dir 'libs' }
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeModule 'maven.modrinth', 'corpse' }
+    }
     maven { url = uri('https://jitpack.io') }
 }
-
-jarJar.enable()
 
 dependencies {
     implementation "net.neoforged:neoforge:21.1.229"
 
     // compileOnly dependencies from libs/ (optional mod compat)
+    compileOnly 'maven.modrinth:corpse:neoforge-1.21.1-1.1.13'
     compileOnly files('libs/elytraslot-neoforge-9.0.2+1.21.1.jar')
     compileOnly files('libs/firstperson-neoforge-2.7.1-mc1.21.1.jar')
     compileOnly files('libs/immersive_melodies-neoforge-0.6.4+1.21.1.jar')
@@ -94,30 +97,13 @@ dependencies {
     compileOnly files('libs/accessories-neoforge-1.1.0-beta.53+1.21.1.jar')
     compileOnly(annotationProcessor("io.github.llamalad7:mixinextras-common:0.3.6"))
 
-    /*
-    // cannot implementation due to unknown reason.
-    implementation (jarJar("com.github.OpenYSM:ImageStream:-SNAPSHOT")){
-        version { prefer "-SNAPSHOT" }
-    }
-     */
-    // using local jar instead.
     implementation(files("libs/ImageStream--SNAPSHOT.jar"))
     localRunRuntime(files("libs/ImageStream--SNAPSHOT.jar"))
-
-    implementation(jarJar("io.github.llamalad7:mixinextras-neoforge:0.3.6")) {
-        version { prefer "0.3.6" }
-    }
     annotationProcessor 'org.spongepowered:mixin:0.8.7:processor'
 }
 
 
-tasks.jarJar.configure {
-    archiveClassifier = ''
-}
-
-// JarJar reads the plain jar as its input and needs a distinct output file.
 tasks.jar.configure {
-    archiveClassifier = 'slim'
     from(zipTree('libs/ImageStream--SNAPSHOT.jar')) {
         exclude 'META-INF/MANIFEST.MF'
     }
@@ -193,18 +179,3 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.compilerArgs << '-Xmaxerrs' << '500' << '-Xlint:deprecation' << '-Xlint:unchecked'
 }
-
-// ImageStream is a local file dependency. Bundle its classes and ImageIO providers
-// in both distributions without copying unrelated libraries from runtimeClasspath.
-['client', 'server'].each { side ->
-    tasks.register("${side}jar", Jar) {
-        group = 'build'
-        description = "Builds the ${side} jar with ImageStream"
-        archiveClassifier = side
-        from(zipTree(tasks.named('jar', Jar).flatMap { it.archiveFile })) {
-            exclude 'META-INF/MANIFEST.MF'
-        }
-    }
-}
-
-

@@ -14,7 +14,6 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -40,7 +39,14 @@ public final class CapabilityEvent {
         event.registerEntity(VehicleModelCapabilityProvider.VEHICLE_MODEL_CAP, EntityType.PLAYER, VehicleModelCapabilityProvider.INSTANCE);
         event.registerEntity(ProjectileModelCapabilityProvider.PROJECTILE_MODEL, EntityType.ARROW, ProjectileModelCapabilityProvider.INSTANCE);
 
-        if (FMLEnvironment.dist == Dist.CLIENT) {
+    }
+
+    @EventBusSubscriber(value = Dist.CLIENT, modid = YesSteveModel.MOD_ID)
+    @net.neoforged.api.distmarker.OnlyIn(Dist.CLIENT)
+    static final class ClientCapabilities {
+        @SubscribeEvent
+        public static void register(RegisterCapabilitiesEvent event) {
+            if (!YesSteveModel.isAvailable()) return;
             event.registerEntity(PlayerCapabilityProvider.PLAYER_CAP, EntityType.PLAYER, PlayerCapabilityProvider.INSTANCE);
             event.registerEntity(VehicleCapabilityProvider.VEHICLE_CAP, EntityType.PLAYER, VehicleCapabilityProvider.INSTANCE);
             event.registerEntity(ProjectileCapabilityProvider.PROJECTILE_CAP, EntityType.ARROW, ProjectileCapabilityProvider.INSTANCE);
