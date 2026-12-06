@@ -129,9 +129,9 @@ public class AnimationRouletteScreen extends Screen {
     public static void open(String modelId, ModelAssembly model, AnimatableEntity<?> entity, @Nullable Screen parent) {
         ModelProperties properties = model.getModelData().getModelProperties();
         if (!properties.getExtraAnimation().isEmpty()) {
-            Minecraft.getInstance().setScreen(new AnimationRouletteScreen(modelId, model, entity));
+            Minecraft.getInstance().setScreen(GeneralConfig.effectiveModernRoulette() ? new ModernAnimationRouletteScreen(modelId, model, entity) : new AnimationRouletteScreen(modelId, model, entity));
         } else if (!properties.getExtraAnimationButtons().isEmpty()) {
-            Minecraft.getInstance().setScreen(new ModelSettingsScreen(model, entity, parent, null));
+            openSettings(model, entity, parent, null);
         }
     }
 
@@ -256,7 +256,13 @@ public class AnimationRouletteScreen extends Screen {
     }
 
     private void showConfigGroup(@Nullable String id) {
-        getMinecraft().setScreen(new ModelSettingsScreen(this.renderContext, this.animatableModel, this, id));
+        openSettings(renderContext, animatableModel, this, id);
+    }
+
+    private static void openSettings(ModelAssembly model, AnimatableEntity<?> entity, @Nullable Screen parent, @Nullable String group) {
+        Minecraft.getInstance().setScreen(GeneralConfig.ROULETTE_SETTINGS_MODE.get() == GeneralConfig.RouletteSettingsMode.CLASSIC
+                ? new ClassicModelSettingsScreen(model, entity, parent, group)
+                : new ModelSettingsScreen(model, entity, parent, group));
     }
 
     private void playAnimation(String str) {

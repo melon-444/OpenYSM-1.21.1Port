@@ -49,7 +49,7 @@ public final class NetworkHandler {
 
     @SubscribeEvent
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar(YesSteveModel.MOD_ID).versioned(VERSION);
+        var registrar = event.registrar(YesSteveModel.MOD_ID).versioned(VERSION).optional();
         registrar.playToClient(S2CModelSyncPayload.TYPE, S2CModelSyncPayload.STREAM_CODEC, (payload, ctx) -> payload.handle(payload, ctx));
         registrar.playToServer(C2SModelSyncPayload.TYPE, C2SModelSyncPayload.STREAM_CODEC, (payload, ctx) -> payload.handle(payload, ctx));
         registrar.playToClient(S2CExecuteMolangPacket.TYPE, S2CExecuteMolangPacket.STREAM_CODEC, (payload, ctx) -> payload.handle(payload, ctx));
@@ -79,18 +79,24 @@ public final class NetworkHandler {
     }
 
     public static void sendToClientPlayer(CustomPacketPayload payload, Player player) {
-        PacketDistributor.sendToPlayer((ServerPlayer) player, payload);
+        if (player instanceof ServerPlayer recipient && recipient.connection.hasChannel(payload)) {
+            PacketDistributor.sendToPlayer(recipient, payload);
+        }
     }
 
     public static void sendToAll(CustomPacketPayload payload) {
-        PacketDistributor.sendToAllPlayers(payload);
+        var server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (server != null) server.getPlayerList().getPlayers().forEach(player -> sendToClientPlayer(payload, player));
     }
 
     public static void sendToTrackingEntity(CustomPacketPayload payload, Entity entity) {
-        PacketDistributor.sendToPlayersTrackingEntity(entity, payload);
+        if (entity.level() instanceof net.minecraft.server.level.ServerLevel level) {
+            level.getChunkSource().chunkMap.getPlayersWatching(entity).forEach(player -> sendToClientPlayer(payload, player));
+        }
     }
 
     public static void sendToTrackingEntityAndSelf(CustomPacketPayload payload, Player player) {
-        PacketDistributor.sendToPlayersTrackingEntityAndSelf((ServerPlayer) player, payload);
+        sendToTrackingEntity(payload, player);
+        sendToClientPlayer(payload, player);
     }
 }

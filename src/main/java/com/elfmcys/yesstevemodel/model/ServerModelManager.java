@@ -493,6 +493,19 @@ public final class ServerModelManager {
         }, ServerModelManager::readPack).scan(baseDir);
     }
 
+    public static void visitLocalModels(java.util.function.BiConsumer<String, RawYsmModel> consumer) throws IOException {
+        ModelSourceScanner scanner = new ModelSourceScanner((id, path) -> {
+            try {
+                consumer.accept(id, readModel(path));
+            } catch (Exception e) {
+                YesSteveModel.LOGGER.error("Could not load local model {}", path, e);
+            }
+        }, (id, path) -> {});
+        scanner.scan(BUILT);
+        scanner.scan(CUSTOM);
+        scanner.scan(AUTH);
+    }
+
     private static RawYsmModel readModel(Path path) throws Exception {
         if (Files.isDirectory(path)) {
             try (var reader = new YSMFolderDeserializer(path)) {

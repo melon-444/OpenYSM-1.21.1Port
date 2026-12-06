@@ -23,6 +23,19 @@ import java.nio.FloatBuffer;
 public class NativeModelRenderer {
     private static final Matrix4f projectionModelViewMatrix = new Matrix4f();
 
+    // Callback looked up by ysm-core during JNI_OnLoad.
+    public static void submitVertices(Object target, int count, ByteBuffer floats, ByteBuffer integers) {
+        var attributes = floats.order(ByteOrder.nativeOrder()).asFloatBuffer();
+        var packed = integers.order(ByteOrder.nativeOrder()).asIntBuffer();
+        var vertices = (VertexConsumer) target;
+        for (int i = 0; i < count; i++) {
+            vertices.addVertex(attributes.get(), attributes.get(), attributes.get())
+                    .setColor(attributes.get(), attributes.get(), attributes.get(), attributes.get())
+                    .setUv(attributes.get(), attributes.get()).setOverlay(packed.get()).setLight(packed.get())
+                    .setNormal(attributes.get(), attributes.get(), attributes.get());
+        }
+    }
+
     public static void renderMesh(VertexConsumer buffer, PoseStack.Pose pose, GeoModel model, float[] boneParams, float[] stateBuffer, int textureIndex, int renderPartMask, int packedLight, int packedOverlay, float red, float green, float blue, float alpha) {
         OculusCompat.updatePBRState();
         boolean isCompatMode = OptiFineDetector.isOptifinePresent() || GeneralConfig.USE_COMPATIBILITY_RENDERER.get();

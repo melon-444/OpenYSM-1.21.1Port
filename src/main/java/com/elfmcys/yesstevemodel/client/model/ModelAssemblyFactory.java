@@ -56,6 +56,9 @@ public class ModelAssemblyFactory {
         Object2ReferenceOpenHashMap<String, Animation> armAnimations = new Object2ReferenceOpenHashMap<>();
         for (String str : hierarchyData.getAnimations().keySet()) {
             AnimationFile animationFile = hierarchyData.getAnimations().get(str);
+            for (Animation animation : animationFile.getAnimations().values()) {
+                if (animation.sourceKey == null) animation.sourceKey = str;
+            }
             if (FIRST_PERSON_ARM_BONE.equals(str)) {
                 armAnimations.putAll(animationFile.getAnimations());
             } else {

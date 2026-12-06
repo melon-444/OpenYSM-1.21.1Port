@@ -5,6 +5,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 public class ExtraPlayerRenderConfig {
 
     public static ModConfigSpec.BooleanValue DISABLE_PLAYER_RENDER;
+    public static ModConfigSpec.BooleanValue DISABLE_PLAYER_RENDER_THIRD_PERSON;
 
     public static ModConfigSpec.IntValue PLAYER_POS_X;
 
@@ -18,6 +19,7 @@ public class ExtraPlayerRenderConfig {
         builder.push("extra_player_render");
         builder.comment("Whether to display player");
         DISABLE_PLAYER_RENDER = builder.define("DisablePlayerRender", false);
+        DISABLE_PLAYER_RENDER_THIRD_PERSON = builder.define("DisablePlayerRenderThirdPerson", false);
         builder.comment("Player position x in screen");
         PLAYER_POS_X = builder.defineInRange("PlayerPosX", 10, 0, Integer.MAX_VALUE);
         builder.comment("Player position y in screen");

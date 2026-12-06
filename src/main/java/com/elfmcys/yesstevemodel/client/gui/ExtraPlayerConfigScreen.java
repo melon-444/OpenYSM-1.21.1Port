@@ -1,100 +1,68 @@
 package com.elfmcys.yesstevemodel.client.gui;
 
-import com.elfmcys.yesstevemodel.client.gui.button.ConfigCheckBoxForge;
-import com.elfmcys.yesstevemodel.client.gui.button.FlatColorButton;
-import com.elfmcys.yesstevemodel.client.gui.button.LoadingStateButton;
-import com.elfmcys.yesstevemodel.config.GeneralConfig;
 import com.elfmcys.yesstevemodel.config.ExtraPlayerRenderConfig;
+import com.elfmcys.yesstevemodel.config.GeneralConfig;
 import com.elfmcys.yesstevemodel.config.LoadingStateConfig;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractSliderButton;
-import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Renderable;
-import net.minecraft.client.gui.components.events.GuiEventListener;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.Nullable;
+import com.elfmcys.yesstevemodel.client.gui.options.Option;
+import com.elfmcys.yesstevemodel.client.gui.options.OptionGroup;
+import com.elfmcys.yesstevemodel.client.gui.options.OptionScreen;
+import com.elfmcys.yesstevemodel.client.gui.options.components.BooleanOptionRow;
+import com.elfmcys.yesstevemodel.client.gui.options.components.EnumOptionRow;
+import com.elfmcys.yesstevemodel.client.gui.options.components.SliderOptionRow;
 
-import java.util.ArrayList;
-import java.util.List;
-
-@OnlyIn(Dist.CLIENT)
-public class ExtraPlayerConfigScreen extends Screen {
-
-    @Nullable
-    private final PlayerModelScreen parentScreen;
-
-    private int guiLeft;
-    private int guiTop;
-    private int scrollOffset = 0;
-    private int maxScroll = 0;
-    private static final int CONTENT_HEIGHT = 290;
-
-    private final List<ScrollableEntry> entries = new ArrayList<>();
+public class ExtraPlayerConfigScreen extends OptionScreen {
 
     public ExtraPlayerConfigScreen(@Nullable PlayerModelScreen modelScreen) {
-        super(Component.literal("YSM Config GUI"));
-        this.parentScreen = modelScreen;
+        super(Component.literal("OpenYSM"), modelScreen);
     }
 
-    private record ScrollableEntry(AbstractWidget widget) {}
-
-    public void init() {
-        clearWidgets();
-        entries.clear();
-        this.guiLeft = (this.width - 420) / 2;
-        this.guiTop = (this.height - 235) / 2;
-        this.maxScroll = Math.max(0, CONTENT_HEIGHT - 235 + 10);
-
-        addEntry(new FlatColorButton(this.guiLeft + 5, this.guiTop - this.scrollOffset + 2, 80, 18, Component.translatable("gui.yes_steve_model.model.return"), button -> {
-            getMinecraft().setScreen(this.parentScreen);
-        }));
-        addEntry(new AbstractSliderButton(this.guiLeft + 5, this.guiTop - this.scrollOffset + 24, 320, 18, Component.translatable("gui.yes_steve_model.config.sound_volume"), GeneralConfig.SOUND_VOLUME.get().doubleValue() / 100.0d) {
-            protected void updateMessage() {
-            }
-            protected void applyValue() {
-                GeneralConfig.SOUND_VOLUME.set((double)(int)(this.value * 100));
-            }
-        });
-        addEntry(ConfigCheckBoxForge.create(this.guiLeft + 5, this.guiTop - this.scrollOffset + 45, "disable_self_model", GeneralConfig.DISABLE_SELF_MODEL));
-        addEntry(ConfigCheckBoxForge.create(this.guiLeft + 5, this.guiTop - this.scrollOffset + 67, "disable_other_model", GeneralConfig.DISABLE_OTHER_MODEL));
-        addEntry(ConfigCheckBoxForge.create(this.guiLeft + 5, this.guiTop - this.scrollOffset + 89, "print_animation_roulette_msg", GeneralConfig.PRINT_ANIMATION_ROULETTE_MSG));
-        addEntry(ConfigCheckBoxForge.create(this.guiLeft + 5, this.guiTop - this.scrollOffset + 111, "disable_self_hands", GeneralConfig.DISABLE_SELF_HANDS));
-        addEntry(ConfigCheckBoxForge.create(this.guiLeft + 5, this.guiTop - this.scrollOffset + 133, "disable_player_render", ExtraPlayerRenderConfig.DISABLE_PLAYER_RENDER));
-        addEntry(ConfigCheckBoxForge.create(this.guiLeft + 5, this.guiTop - this.scrollOffset + 155, "disable_projectile_model", GeneralConfig.DISABLE_PROJECTILE_MODEL));
-        addEntry(ConfigCheckBoxForge.create(this.guiLeft + 5, this.guiTop - this.scrollOffset + 177, "disable_vehicle_model", GeneralConfig.DISABLE_VEHICLE_MODEL));
-        addEntry(ConfigCheckBoxForge.create(this.guiLeft + 5, this.guiTop - this.scrollOffset + 199, "disable_external_first_person_anim", GeneralConfig.DISABLE_EXTERNAL_FP_ANIM));
-        addEntry(ConfigCheckBoxForge.create(this.guiLeft + 5, this.guiTop - this.scrollOffset + 221, "disable_loading_state_screen", LoadingStateConfig.DISABLE_LOADING_STATE_SCREEN));
-        addEntry(ConfigCheckBoxForge.create(this.guiLeft + 5, this.guiTop - this.scrollOffset + 243, "use_compatibility_renderer", GeneralConfig.USE_COMPATIBILITY_RENDERER));
-        addEntry(new LoadingStateButton(this.guiLeft + 5, this.guiTop - this.scrollOffset + 264));
-    }
-
-    private void addEntry(AbstractWidget widget) {
-        entries.add(new ScrollableEntry(widget));
-        addRenderableWidget(widget);
-    }
-
-    private void updateWidgetPositions() {
-        int baseY = this.guiTop - this.scrollOffset;
-        int i = 0;
-        int[] offsets = {2, 24, 45, 67, 89, 111, 133, 155, 177, 199, 221, 243, 264};
-        for (ScrollableEntry entry : entries) {
-            if (i < offsets.length) {
-                entry.widget().setY(baseY + offsets[i]);
-            }
-            i++;
+    @Override
+    protected void onApply() {
+        if (anyDirty()) {
+            super.onApply();
+            // All four groups belong to the same client spec. ConfigValue.save() writes that whole spec.
+            GeneralConfig.SOUND_VOLUME.save();
         }
     }
 
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        this.scrollOffset = (int) Math.max(0, Math.min(this.scrollOffset - scrollY * 20, this.maxScroll));
-        updateWidgetPositions();
-        return true;
-    }
+    @Override
+    protected void registerGroups() {
+        OptionGroup general = new OptionGroup("general")
+                .add(new SliderOptionRow(0, 0, 0, 22, Option.ofDouble("sound_volume", GeneralConfig.SOUND_VOLUME), 0.0d, 100.0d, 1.0d, "%"))
+                .add(new BooleanOptionRow(0, 0, 0, 22, Option.ofBoolean("disable_self_model", GeneralConfig.DISABLE_SELF_MODEL)))
+                .add(new BooleanOptionRow(0, 0, 0, 22, Option.ofBoolean("disable_other_model", GeneralConfig.DISABLE_OTHER_MODEL)))
+                .add(new BooleanOptionRow(0, 0, 0, 22, Option.ofBoolean("disable_self_hands", GeneralConfig.DISABLE_SELF_HANDS)))
+                .add(new BooleanOptionRow(0, 0, 0, 22, Option.ofBoolean("force_client_mode", GeneralConfig.FORCE_CLIENT_MODE)))
+                .add(new SliderOptionRow(0, 0, 0, 22, Option.ofDouble("handshake_timeout", GeneralConfig.HANDSHAKE_TIMEOUT), 1.0d, 60.0d, 1.0d, "s"))
+                .add(new SliderOptionRow(0, 0, 0, 22, Option.ofDouble("search_suggestion_count", GeneralConfig.SEARCH_SUGGESTION_COUNT), 1.0d, 30.0d, 1.0d, ""));
 
-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
+        OptionGroup rendering = new OptionGroup("rendering")
+                .add(new BooleanOptionRow(0, 0, 0, 22, Option.ofBoolean("disable_player_render", ExtraPlayerRenderConfig.DISABLE_PLAYER_RENDER)))
+                .add(new BooleanOptionRow(0, 0, 0, 22, Option.ofBoolean("disable_player_render_third_person", ExtraPlayerRenderConfig.DISABLE_PLAYER_RENDER_THIRD_PERSON)))
+                .add(new BooleanOptionRow(0, 0, 0, 22, Option.ofBoolean("disable_projectile_model", GeneralConfig.DISABLE_PROJECTILE_MODEL)))
+                .add(new BooleanOptionRow(0, 0, 0, 22, Option.ofBoolean("disable_vehicle_model", GeneralConfig.DISABLE_VEHICLE_MODEL)))
+                .add(new BooleanOptionRow(0, 0, 0, 22, Option.ofBoolean("disable_external_first_person_anim", GeneralConfig.DISABLE_EXTERNAL_FP_ANIM)));
+
+        OptionGroup performance = new OptionGroup("performance")
+                .add(new BooleanOptionRow(0, 0, 0, 22, Option.ofBoolean("lazy_model_loading", GeneralConfig.LAZY_MODEL_LOADING)))
+                .add(new BooleanOptionRow(0, 0, 0, 22, Option.ofBoolean("use_compatibility_renderer", GeneralConfig.USE_COMPATIBILITY_RENDERER)))
+                .add(new BooleanOptionRow(0, 0, 0, 22, Option.ofBoolean("use_gpu_renderer", GeneralConfig.USE_GPU_RENDERER)));
+
+        OptionGroup misc = new OptionGroup("misc")
+                .add(new BooleanOptionRow(0, 0, 0, 22, Option.ofBoolean("print_animation_roulette_msg", GeneralConfig.PRINT_ANIMATION_ROULETTE_MSG)))
+                .add(new BooleanOptionRow(0, 0, 0, 22, Option.ofBoolean("disable_loading_state_screen", LoadingStateConfig.DISABLE_LOADING_STATE_SCREEN)))
+                .add(new EnumOptionRow<>(0, 0, 0, 22, Option.ofEnum("loading_state_position", LoadingStateConfig.LOADING_STATE_POSITION), LoadingStateConfig.Position.values()))
+                .add(new EnumOptionRow<>(0, 0, 0, 22, Option.ofEnum("roulette_settings_mode", GeneralConfig.ROULETTE_SETTINGS_MODE), GeneralConfig.RouletteSettingsMode.values()))
+                .add(new EnumOptionRow<>(0, 0, 0, 22, Option.ofEnum("roulette_mode", GeneralConfig.ROULETTE_MODE), GeneralConfig.RouletteMode.values()))
+                .add(new EnumOptionRow<>(0, 0, 0, 22, Option.ofEnum("texture_screen_mode", GeneralConfig.TEXTURE_SCREEN_MODE), GeneralConfig.TextureScreenMode.values()))
+                .add(new EnumOptionRow<>(0, 0, 0, 22, Option.ofEnum("model_info_screen_mode", GeneralConfig.MODEL_INFO_SCREEN_MODE), GeneralConfig.ModelInfoScreenMode.values()))
+                .add(new BooleanOptionRow(0, 0, 0, 22, Option.ofBoolean("blur_gui", GeneralConfig.BLUR_GUI)));
+
+        groups.add(general);
+        groups.add(rendering);
+        groups.add(performance);
+        groups.add(misc);
     }
 }

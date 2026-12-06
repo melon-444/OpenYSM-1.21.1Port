@@ -242,15 +242,16 @@ public class YSMBinaryDeserializer implements AutoCloseable{
             }
         }
 
+        List<RawYsmModel.RawImage> tempAvatars = new ArrayList<>();
         int extraTextureCount = reader.readVarInt();
         for (int i = 0; i < extraTextureCount; ++i) {
-            RawYsmModel.RawTexture tex = new RawYsmModel.RawTexture();
-            tex.name = reader.readString();
-            tex.data = reader.readByteArray();
-            tex.width = reader.readVarInt();
-            tex.height = reader.readVarInt();
-            tex.imageFormat = -1; // RGBA
-            model.mainEntity.textures.put(tex.name, tex); // 作為額外紋理存入主實體
+            RawYsmModel.RawImage avatar = new RawYsmModel.RawImage();
+            avatar.name = reader.readString();
+            avatar.data = reader.readByteArray();
+            avatar.width = reader.readVarInt();
+            avatar.height = reader.readVarInt();
+            avatar.format = -1; // 兼容旧版默认 RGBA
+            tempAvatars.add(avatar);
         }
 
         // Tables回填Hash
@@ -296,6 +297,16 @@ public class YSMBinaryDeserializer implements AutoCloseable{
             }
         }
         parseYSMJson();
+
+        for (int i = 0; i < tempAvatars.size(); i++) {
+            RawYsmModel.RawImage avatar = tempAvatars.get(i);
+            if (i < model.metadata.authors.size()) {
+                model.metadata.authors.get(i).avatar = avatar.name;
+                model.metadata.authors.get(i).avatarImage = avatar;
+            } else {
+                model.metadata.extraAvatars.add(avatar);
+            }
+        }
     }
 
     private RawYsmModel.RawSubEntity legacyArrow() {

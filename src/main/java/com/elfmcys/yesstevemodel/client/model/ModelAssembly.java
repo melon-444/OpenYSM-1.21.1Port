@@ -36,6 +36,14 @@ public class ModelAssembly {
         this.textures = list;
     }
 
+    public Map<String, Map<String, String>> translations() {
+        return getExpressionCache().getMetadata();
+    }
+
+    public boolean isAuthModel() { return getTextureRegistry().isAuthModel(); }
+
+    public void setAuthModel(boolean value) { getTextureRegistry().setAuthModel(value); }
+
     public PlayerModelBundle getAnimationBundle() {
         return this.animationBundle;
     }

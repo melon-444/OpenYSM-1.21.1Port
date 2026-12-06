@@ -124,7 +124,25 @@ public abstract class GeoReplacedEntityRenderer<TEntity extends LivingEntity, T 
                 render(t, partialTick, poseStack, multiBufferSource, packedLight, event, modelData);
             }
             if (renderType != null) {
-                renderWithBoneAndRenderType(animatedGeoModel, t, partialTick, renderType, poseStack, multiBufferSource, textureIndex, null, packedLight, packOverlayCoords(entity, getHurtOverlayProgress(entity, partialTick)), color.getRed() / 255.0f, color.getGreen() / 255.0f, color.getBlue() / 255.0f, color.getAlpha() / 255.0f);
+                boolean rendered = false;
+                if (resourceLocation == null && isBodyVisible(entity) && !entity.isInvisibleTo(minecraft.player)
+                        && !minecraft.shouldEntityAppearGlowing(entity)
+                        && com.elfmcys.yesstevemodel.config.GeneralConfig.USE_GPU_RENDERER.get()
+                        && !com.elfmcys.yesstevemodel.config.GeneralConfig.USE_COMPATIBILITY_RENDERER.get()
+                        && !net.neoforged.fml.ModList.get().isLoaded("iris")
+                        && com.elfmcys.yesstevemodel.client.renderer.gpu.GpuCapability.isAvailable()) {
+                    t.resetAnimationState();
+                    try {
+                        rendered = com.elfmcys.yesstevemodel.client.renderer.gpu.GpuRenderPath.tryRender(animatedGeoModel.getGeoModel(), poseStack.last(),
+                            animatedGeoModel.getMatrixData(), animatedGeoModel.getAbsPivotData(), textureIndex, 0, packedLight,
+                            packOverlayCoords(entity, getHurtOverlayProgress(entity, partialTick)), color.getRed() / 255f, color.getGreen() / 255f,
+                            color.getBlue() / 255f, color.getAlpha() / 255f, t.getTextureLocation());
+                    } catch (UnsatisfiedLinkError missingEntryPoint) {
+                        com.elfmcys.yesstevemodel.client.renderer.gpu.GpuCapability.disableForMissingEntryPoint(missingEntryPoint);
+                    }
+                    if (rendered) setCurrentModelRenderCycle(EModelRenderCycle.REPEATED);
+                }
+                if (!rendered) renderWithBoneAndRenderType(animatedGeoModel, t, partialTick, renderType, poseStack, multiBufferSource, textureIndex, null, packedLight, packOverlayCoords(entity, getHurtOverlayProgress(entity, partialTick)), color.getRed() / 255.0f, color.getGreen() / 255.0f, color.getBlue() / 255.0f, color.getAlpha() / 255.0f);
             }
             if (!useExtraPlayer && !entity.isSpectator()) {
                 render(t, partialTick, poseStack, multiBufferSource, packedLight, event, modelData);

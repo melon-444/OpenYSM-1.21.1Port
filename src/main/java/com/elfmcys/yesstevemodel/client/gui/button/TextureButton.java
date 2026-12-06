@@ -39,6 +39,11 @@ public class TextureButton extends Button {
         if (localPlayer != null) {
             PlayerCapability cap = localPlayer.getCapability(PlayerCapabilityProvider.PLAYER_CAP);
             if (cap != null) {
+                if (com.elfmcys.yesstevemodel.client.ClientModelManager.usesLocalCatalog()) {
+                    cap.initModelWithTexture(this.previewEntity.getModelId(), this.previewEntity.getCurrentTextureName());
+                    com.elfmcys.yesstevemodel.client.ClientOnlySelection.save(this.previewEntity.getModelId(), this.previewEntity.getCurrentTextureName());
+                    return;
+                }
                 cap.setCurrentTexture(this.previewEntity.getCurrentTextureName());
                 NetworkHandler.sendToServer(new C2SRequestSwitchModelPacket(this.previewEntity.getModelId(), this.previewEntity.getCurrentTextureName()));
             }

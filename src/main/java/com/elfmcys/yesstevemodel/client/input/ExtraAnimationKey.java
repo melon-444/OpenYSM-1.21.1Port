@@ -65,6 +65,10 @@ public class ExtraAnimationKey {
                             return;
                         }
                         if (rouletteKey.startsWith("#") && modelProperties.getExtraAnimationClassify().containsKey(rouletteKey.substring(1))) {
+                            if (com.elfmcys.yesstevemodel.config.GeneralConfig.effectiveModernRoulette()) {
+                                Minecraft.getInstance().setScreen(com.elfmcys.yesstevemodel.client.gui.ModernAnimationRouletteScreen.submenu(cap.getModelId(), modelAssembly, cap, rouletteKey.substring(1)));
+                                return;
+                            }
                             AnimationRouletteScreen.setInitialSubmenu(rouletteKey.substring(1));
                             Minecraft.getInstance().setScreen(new AnimationRouletteScreen(modelProperties.getExtraAnimationButtons(), modelProperties.getExtraAnimationClassify(), modelAssembly, cap));
                             return;

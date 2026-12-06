@@ -457,6 +457,49 @@ public class ClientModelManager {
     }
 
 
+    private static final java.util.concurrent.atomic.AtomicInteger catalogGeneration = new java.util.concurrent.atomic.AtomicInteger();
+    private static volatile boolean localCatalog;
+
+    public static boolean usesLocalCatalog() {
+        return localCatalog || com.elfmcys.yesstevemodel.config.GeneralConfig.FORCE_CLIENT_MODE.get();
+    }
+
+    private static ModelAssembly assemble(RawYsmModel raw, String id, boolean auth) {
+        java.util.function.Supplier<ModelAssembly> loader = () ->
+                ModelAssemblyFactory.buildAssembly(YSMClientMapper.buildParsedBundle(raw, id), false, auth);
+        return com.elfmcys.yesstevemodel.config.GeneralConfig.LAZY_MODEL_LOADING.get()
+                ? new com.elfmcys.yesstevemodel.client.model.DeferredModelAssembly(raw, auth, loader)
+                : loader.get();
+    }
+
+    public static void loadLocalCatalog(Connection connection) {
+        localCatalog = true;
+        int generation = catalogGeneration.incrementAndGet();
+        runPendingModelCallback();
+        flushPendingModels();
+        var primary = getLocalModelContext();
+        modelPhraseExecutor.execute(() -> {
+            Map<String, ModelAssembly> models = new Object2ReferenceOpenHashMap<>();
+            if (primary != null) models.put("default", primary);
+            try {
+                ServerModelManager.visitLocalModels((id, raw) -> models.put(id, assemble(raw, id, false)));
+            } catch (Exception e) {
+                YesSteveModel.LOGGER.error("Could not scan local model folder", e);
+            }
+            Minecraft.getInstance().execute(() -> {
+                var player = Minecraft.getInstance().player;
+                if (generation != catalogGeneration.get() || player == null || player.connection.getConnection() != connection) return;
+                modelAssemblyMap = models;
+                syncState.setState(SyncState.IDLE);
+                forEachGuiWidget(widget -> widget.onModelsUpdated(models));
+                if (ClientOnlySelection.hasSelection() && models.containsKey(ClientOnlySelection.getModelId())) {
+                    var cap = player.getCapability(com.elfmcys.yesstevemodel.capability.PlayerCapabilityProvider.PLAYER_CAP);
+                    if (cap != null) cap.initModelWithTexture(ClientOnlySelection.getModelId(), ClientOnlySelection.getTextureId());
+                }
+            });
+        });
+    }
+
     private static void parseAndLoadModel(byte[] decompressed, String modelId, boolean isAuth) {
         try {
 //            if (true) return;
@@ -482,8 +525,10 @@ public class ClientModelManager {
                 }
 
                 // 组装到客户端模型
-                ClientModelInfo parsedBundle = YSMClientMapper.buildParsedBundle(rawModel, modelId);
-                onModelDataReceived(parsedBundle, modelId, false, isAuth);
+                runPendingModelCallback();
+                if (usesLocalCatalog()) return;
+                pendingModelQueue.add(Pair.of(assemble(rawModel, modelId, isAuth), modelId));
+                processModelData(null, modelId, false, isAuth);
             }
         } catch (Exception e) {
             YesSteveModel.LOGGER.error("[YSM] Failed to parse and load model: " + modelId, e);
@@ -618,6 +663,9 @@ public class ClientModelManager {
     }
 
     public static void resetSync() {
+        catalogGeneration.incrementAndGet();
+        if (localCatalog) modelAssemblyMap = Object2ReferenceMaps.emptyMap();
+        localCatalog = false;
         processServerData(null);
         Minecraft.getInstance().execute(() -> {
             syncState.setState(SyncState.WAITING);
@@ -649,11 +697,13 @@ public class ClientModelManager {
 
     public static void startSync(Connection connection, ByteBuffer byteBuffer) {
         YesSteveModel.LOGGER.info("[YSM] startSync called, syncStep={}", syncStep);
+        if (usesLocalCatalog()) return;
         serverConnection = connection;
         processServerData(byteBuffer);
     }
 
     public static void onSyncConnected() {
+        if (usesLocalCatalog()) return;
         YesSteveModel.LOGGER.info("[YSM] onSyncConnected: isLocalServer={}", Minecraft.getInstance().isLocalServer());
         if (Minecraft.getInstance().isLocalServer()) {
             syncState.setState(SyncState.LOADING);
@@ -733,7 +783,7 @@ public class ClientModelManager {
                 for (int i = 0; i < modelAssemblies.length; i++) {
                     ModelAssembly modelAssembly = modelAssemblies[i];
                     if (modelAssembly != null) {
-                        modelAssembly.getTextureRegistry().setAuthModel(isModelReady[i]);
+                        modelAssembly.setAuthModel(isModelReady[i]);
                         map.put(updatedModelIds[i], modelAssembly);
                     }
                 }

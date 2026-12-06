@@ -43,6 +43,15 @@ public class GeneralConfig {
         CLASSIC
     }
 
+    public static ModConfigSpec.BooleanValue LAZY_MODEL_LOADING;
+    public static ModConfigSpec.BooleanValue FORCE_CLIENT_MODE;
+    public static ModConfigSpec.DoubleValue HANDSHAKE_TIMEOUT;
+    public static ModConfigSpec.DoubleValue SEARCH_SUGGESTION_COUNT;
+    public static ModConfigSpec.EnumValue<ModelInfoScreenMode> MODEL_INFO_SCREEN_MODE;
+    public static ModConfigSpec.EnumValue<TextureScreenMode> TEXTURE_SCREEN_MODE;
+    public enum TextureScreenMode { MODERN, CLASSIC }
+    public enum ModelInfoScreenMode { MODERN, CLASSIC }
+
     public enum RouletteMode {
         MODERN,
         CLASSIC
@@ -93,6 +102,12 @@ public class GeneralConfig {
         SOUND_VOLUME = builder.defineInRange("SoundVolume", 100.0d, 0.0d, 100.0d);
         builder.comment("Whether to display model ID first in the model selection screen, instead of the model name filled in by the model author.");
         SHOW_MODEL_ID_FIRST = builder.define("ShowModelIdFirst", false);
+        LAZY_MODEL_LOADING = builder.define("LazyModelLoading", true);
+        FORCE_CLIENT_MODE = builder.define("ForceClientMode", false);
+        HANDSHAKE_TIMEOUT = builder.defineInRange("HandshakeTimeout", 5.0d, 1.0d, 60.0d);
+        SEARCH_SUGGESTION_COUNT = builder.defineInRange("SearchSuggestionCount", 8.0d, 1.0d, 30.0d);
+        MODEL_INFO_SCREEN_MODE = builder.defineEnum("ModelInfoScreenMode", ModelInfoScreenMode.MODERN);
+        TEXTURE_SCREEN_MODE = builder.defineEnum("TextureScreenMode", TextureScreenMode.MODERN);
         builder.pop();
         builder.push("Integration");
         SOPHISTICATEDBACKPACK = builder.define("SophisticatedBackpack", true);

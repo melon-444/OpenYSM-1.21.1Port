@@ -70,6 +70,7 @@ public class S2CSetModelAndTexturePacket implements CustomPacketPayload, IPayloa
 
     @OnlyIn(Dist.CLIENT)
     public static void applyOnClient(Entity entity, S2CSetModelAndTexturePacket other) {
+        if (entity == net.minecraft.client.Minecraft.getInstance().player && com.elfmcys.yesstevemodel.client.ClientModelManager.usesLocalCatalog()) return;
         if (CorpseEvents.isCorpse(entity)) {
             CorpseModelView.receive(entity, other);
             return;

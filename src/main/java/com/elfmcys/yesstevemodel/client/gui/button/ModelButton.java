@@ -139,6 +139,11 @@ public class ModelButton extends Button {
         if (!this.isStarred && (localPlayer = Minecraft.getInstance().player) != null) {
             PlayerCapability cap = localPlayer.getCapability(PlayerCapabilityProvider.PLAYER_CAP);
             if (cap != null) {
+                if (com.elfmcys.yesstevemodel.client.ClientModelManager.usesLocalCatalog()) {
+                    cap.initModelWithTexture(this.modelIdHolder.getModelId(), this.modelIdHolder.getCurrentTextureName());
+                    com.elfmcys.yesstevemodel.client.ClientOnlySelection.save(this.modelIdHolder.getModelId(), this.modelIdHolder.getCurrentTextureName());
+                    return;
+                }
                 if (NetworkHandler.isClientConnected()) {
                     if (cap.hasMolangVars(this.modelIdHolder.getModelAssembly().getModelData().getHashId())) {
                         cap.initModelWithTexture(this.modelIdHolder.getModelId(), this.modelIdHolder.getCurrentTextureName());

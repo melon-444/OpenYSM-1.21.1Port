@@ -73,6 +73,7 @@ public class PlayerModelScreen extends Screen implements IGuiWidget {
     private int maxPage;
 
     private EditBox searchBox;
+    private SearchSuggestions suggestions;
 
     private Category category;
 
@@ -105,11 +106,17 @@ public class PlayerModelScreen extends Screen implements IGuiWidget {
         return new ModelButton(x, y, isAuthLocked, previewEntity, modelAssembly);
     }
 
-    public PlayerTextureScreen createTextureScreen(PlayerModelScreen other, String str, ModelAssembly modelAssembly) {
+    public Screen createTextureScreen(PlayerModelScreen other, String str, ModelAssembly modelAssembly) {
+        if (com.elfmcys.yesstevemodel.config.GeneralConfig.TEXTURE_SCREEN_MODE != null && com.elfmcys.yesstevemodel.config.GeneralConfig.TEXTURE_SCREEN_MODE.get() == com.elfmcys.yesstevemodel.config.GeneralConfig.TextureScreenMode.MODERN) {
+            return new ModernPlayerTextureScreen(other, str, modelAssembly);
+        }
         return new PlayerTextureScreen(other, str, modelAssembly);
     }
 
-    public ModelInfoScreen createModelInfoScreen(PlayerModelScreen other, ModelAssembly modelAssembly) {
+    public Screen createModelInfoScreen(PlayerModelScreen other, ModelAssembly modelAssembly) {
+        if (com.elfmcys.yesstevemodel.config.GeneralConfig.MODEL_INFO_SCREEN_MODE != null && com.elfmcys.yesstevemodel.config.GeneralConfig.MODEL_INFO_SCREEN_MODE.get() == com.elfmcys.yesstevemodel.config.GeneralConfig.ModelInfoScreenMode.MODERN) {
+            return new ModernModelInfoScreen(other, modelAssembly);
+        }
         return new ModelInfoScreen(other, modelAssembly);
     }
 
@@ -174,7 +181,7 @@ public class PlayerModelScreen extends Screen implements IGuiWidget {
             AuthModelsCapability cap = localPlayer.getCapability(AuthModelsCapabilityProvider.AUTH_MODELS_CAP);
             if (cap != null) {
                 for (Map.Entry<String, ModelAssembly> entry : ClientModelManager.getModelAssemblyMap().entrySet()) {
-                    if (cap.containsModel(entry.getKey()) || !entry.getValue().getTextureRegistry().isAuthModel()) {
+                    if (cap.containsModel(entry.getKey()) || !entry.getValue().isAuthModel()) {
                         this.filteredModels.put(entry.getKey(), entry.getValue());
                     }
                 }
@@ -331,6 +338,8 @@ public class PlayerModelScreen extends Screen implements IGuiWidget {
         this.searchBox.setTextColor(15986656);
         this.searchBox.setFocused(zIsFocused);
         this.searchBox.moveCursorToEnd(false);
+        suggestions = new SearchSuggestions(font, searchBox, modelPackMap, suggestions);
+        suggestions.refresh();
         addWidget(this.searchBox);
         addRenderableWidget(new IconButton(this.guiLeft + 5, this.guiTop + 5, 20, 20, 80, 16, button -> {
             if (Minecraft.getInstance().player != null) {
@@ -434,7 +443,7 @@ public class PlayerModelScreen extends Screen implements IGuiWidget {
                 previewEntity.resetModel();
                 if (capability != null) {
                     ModelAssembly modelAssembly2 = this.filteredModels.get(str2);
-                    boolean isAuthLocked = modelAssembly2.getTextureRegistry().isAuthModel() && !capability.getAuthModels().contains(str2);
+                    boolean isAuthLocked = modelAssembly2.isAuthModel() && !capability.getAuthModels().contains(str2);
                     previewEntity.initModelWithTexture(str2, modelAssembly2.getAnimationBundle().getDefaultTextureName());
                     previewEntity.getAnimationStateMachine().setCurrentAnimation(modelAssembly2.getModelData().getModelProperties().getPreviewAnimation());
                     addRenderableWidget(createModelButton(slotX, slotY, isAuthLocked, previewEntity, modelAssembly2));
@@ -500,7 +509,9 @@ public class PlayerModelScreen extends Screen implements IGuiWidget {
         }).forEach(renderable6 -> {
             ((PackIconButton) renderable6).renderDescription(guiGraphics, this, mouseX, mouseY);
         });
-        if (this.searchBox.isHovered()) {
+        suggestions.refresh();
+        suggestions.render(guiGraphics);
+        if (this.searchBox.isHovered() && !suggestions.isVisible()) {
             MutableComponent mutableComponentWithStyle = Component.translatable("gui.yes_steve_model.search.tip").withStyle(ChatFormatting.GRAY);
             guiGraphics.pose().pushPose();
             guiGraphics.pose().translate(0.0f, 0.0f, 4000.0f);
@@ -578,6 +589,10 @@ public class PlayerModelScreen extends Screen implements IGuiWidget {
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && suggestions.mouseClicked(mouseX, mouseY)) {
+            applySuggestion();
+            return true;
+        }
         if (this.searchBox.mouseClicked(mouseX, mouseY, button)) {
             setFocused(this.searchBox);
             return true;
@@ -610,7 +625,15 @@ public class PlayerModelScreen extends Screen implements IGuiWidget {
         return false;
     }
 
+    private void applySuggestion() {
+        String path = suggestions.consumePendingPackPath();
+        if (path != null) { currentPath = path; searchBox.setValue(""); }
+        resetCurrentPage();
+        init();
+    }
+
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (suggestions.keyPressed(keyCode)) { applySuggestion(); return true; }
         if (handleToggleKey(keyCode, scanCode, modifiers)) {
             return true;
         }
@@ -647,6 +670,7 @@ public class PlayerModelScreen extends Screen implements IGuiWidget {
     }
 
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (suggestions.mouseScrolled(mouseX, mouseY, scrollY)) return true;
         if (this.minecraft == null) {
             return false;
         }

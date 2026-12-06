@@ -269,7 +269,7 @@ public class YSMClientMapper {
             if (author.avatarImage == null) continue;
             byte[] processedAvatarData = toPng(author.avatarImage.data, author.avatarImage.format, author.avatarImage.width, author.avatarImage.height);
             OuterFileTexture tex = new OuterFileTexture(processedAvatarData);
-            avatarTextures.put(author.avatarImage.name, tex);
+            avatarTextures.put(author.name, tex);
         }
         OrderedStringMap<String, OuterFileTexture> textureMap = buildTextureMap(mainTextures);
 
@@ -435,7 +435,6 @@ public class YSMClientMapper {
         GeoModel mesh = buildMesh(geoBones.toArray(new GeoBone[0]), parentMap, context, translucencyArray);
 
         mesh.bakedBones = bakedBones;
-        if (NativeLibLoader.isLoaded()) mesh.buildNativeCache();
         return mesh;
     }
 

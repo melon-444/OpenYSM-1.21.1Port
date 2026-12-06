@@ -26,15 +26,22 @@ public class ClientPlayerJoinNotification {
         if (!YesSteveModel.isAvailable()) {
             YesSteveModel.sendUnavailableMessage();
         } else {
+            if (ClientModelManager.usesLocalCatalog()) {
+                ClientModelManager.loadLocalCatalog(event.getConnection());
+                return;
+            }
             if (Minecraft.getInstance().isLocalServer()) {
                 return;
             }
+            var connection = event.getConnection();
+            long timeout = Math.round(com.elfmcys.yesstevemodel.config.GeneralConfig.HANDSHAKE_TIMEOUT.get() * 1000);
             Thread thread = new Thread(() -> {
                 try {
-                    Thread.sleep(60000L);
+                    Thread.sleep(timeout);
                     Minecraft.getInstance().execute(() -> {
                         LocalPlayer localPlayer = Minecraft.getInstance().player;
-                        if (localPlayer != null && localPlayer.connection.isAcceptingMessages() && !NetworkHandler.isConnectionValid(localPlayer.connection.getConnection())) {
+                        if (localPlayer != null && localPlayer.connection.getConnection() == connection && localPlayer.connection.isAcceptingMessages() && !NetworkHandler.isConnectionValid(localPlayer.connection.getConnection())) {
+                            ClientModelManager.loadLocalCatalog(connection);
                             localPlayer.sendSystemMessage(Component.translatable("message.yes_steve_model.client.server_not_found"));
                         }
                     });

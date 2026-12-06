@@ -55,7 +55,7 @@ public class ModelMetadataPresenter {
     }
 
     public static String getLocalizedModelStringForLocale(ModelAssembly modelAssembly, String locale, String key, String defaultValue) {
-        Map<String, Map<String, String>> metadataMap = modelAssembly.getExpressionCache().getMetadata();
+        Map<String, Map<String, String>> metadataMap = modelAssembly.translations();
 
         if (metadataMap.isEmpty()) {
             return defaultValue;

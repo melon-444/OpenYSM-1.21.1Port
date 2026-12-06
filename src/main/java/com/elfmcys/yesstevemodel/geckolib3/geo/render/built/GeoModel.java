@@ -110,6 +110,43 @@ public class GeoModel {
         public Vector3f normal;
     }
 
+    public static native long nBuildGpuMesh(ByteBuffer buffer, int[] outMeta);
+
+    public static native ByteBuffer nGetGpuMeshVertexBuffer(long pointer);
+
+    public static native ByteBuffer nGetGpuMeshIndexBuffer(long pointer);
+
+    public static native void nReleaseGpuMeshScratch(long pointer);
+
+    public static native void nFreeGpuMesh(long pointer);
+
+    public static native void nComputeBoneMatrices(long pointer, float[] rootPose, float[] rootNormal, float[] anim, int packedLight, ByteBuffer outBoneBuffer);
+
+    private static native void nInitSIMD(
+            Class<?> bufferBuilderClass,
+            String bufferName,
+            String verticesName,
+            String nextElementByteName,
+            String ensureCapacityName,
+            String modeName,
+            Class<?> vertexFormatClass
+    );
+
+    public static native void nComputeModelVertices(
+            long handle,
+            Object vertexConsumer,
+            float[] matrixArray,
+            float[] animArray,
+            float[] stateArray,
+            int renderPartMask,
+            int packedLight,
+            int packedOverlay,
+            float r, float g, float b, float a
+    );
+
+    public static native void nComputeBoneMatricesLocal(long handle, float[] animArray, int packedLight, ByteBuffer outBoneBuffer);
+
+    public long gpuMeshHandle;
     public long nativeModelHandle = 0;
     public final ByteBuffer vertexOutBuffer = /*ByteBuffer.allocateDirect(900000 * 14 * 4).order(ByteOrder.nativeOrder())*/null; //FIXME
 

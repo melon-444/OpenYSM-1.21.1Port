@@ -14,7 +14,7 @@ public class LoadingStateOverlay implements LayeredDraw.Layer {
         int screenHeight = guiGraphics.guiHeight();
         Minecraft minecraft;
         LocalPlayer localPlayer;
-        if (ExtraPlayerRenderConfig.DISABLE_PLAYER_RENDER.get() || (localPlayer = (minecraft = Minecraft.getInstance()).player) == null || (minecraft.screen instanceof ExtraPlayerRenderScreen)) {
+        if (ExtraPlayerRenderConfig.DISABLE_PLAYER_RENDER.get() || (ExtraPlayerRenderConfig.DISABLE_PLAYER_RENDER_THIRD_PERSON.get() && !Minecraft.getInstance().options.getCameraType().isFirstPerson()) || (localPlayer = (minecraft = Minecraft.getInstance()).player) == null || (minecraft.screen instanceof ExtraPlayerRenderScreen)) {
             return;
         }
         ModelPreviewRenderer.renderPlayerOverlay(guiGraphics, localPlayer, ExtraPlayerRenderConfig.PLAYER_POS_X.get(), ExtraPlayerRenderConfig.PLAYER_POS_Y.get(), ExtraPlayerRenderConfig.PLAYER_SCALE.get().floatValue(), ExtraPlayerRenderConfig.PLAYER_YAW_OFFSET.get().floatValue(), -500, minecraft.getTimer().getGameTimeDeltaTicks());

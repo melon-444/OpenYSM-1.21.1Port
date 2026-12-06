@@ -58,6 +58,10 @@ public final class NativeLibLoader {
     }
 
     public static void init() throws IOException {
+        if (!net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
+            available = true;
+            return;
+        }
         String path = System.getenv("YSM_CORE_LIB");
         if (StringUtil.isNullOrEmpty(path)) {
             path = extractAndGetLibPath();
@@ -84,13 +88,15 @@ public final class NativeLibLoader {
             storageDir = Path.of(androidRuntime);
         }
 
-        byte[] data = readResource(platform.getResourcePath());
+        // Distributed ysm-core contains the mesh and bone-matrix JNI entry points.
+        byte[] data = readResource("/natives/" + platform.resDir + "/" + platform.fileName);
+        if (data == null) data = readResource(platform.getResourcePath());
         if (data == null) {
             setUnsatisfiedBuildError();
             return null;
         }
 
-        Path targetFile = ensureDirectory(storageDir).resolve(platform.fileName).toAbsolutePath().normalize();
+        Path targetFile = ensureDirectory(storageDir.resolve(java.util.UUID.nameUUIDFromBytes(data).toString())).resolve(platform.fileName).toAbsolutePath().normalize();
         String finalPath = targetFile.toString();
 
         writeIfChanged(finalPath, data);

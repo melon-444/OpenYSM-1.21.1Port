@@ -10,6 +10,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 public class Animation {
+    public String sourceKey;
 
     public final String animationName;
 
