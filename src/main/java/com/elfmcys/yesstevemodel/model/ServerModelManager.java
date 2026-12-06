@@ -81,8 +81,10 @@ public final class ServerModelManager {
      */
     public static final Path CACHE = FOLDER.resolve("cache");
     public static final Path CACHE_SERVER_INDEX_FILE = CACHE.resolve("server_index");
-    public static final Path CACHE_SERVER = CACHE.resolve("server");
-    public static final Path CACHE_CLIENT = CACHE.resolve("client");
+    // Parsed model payloads from earlier releases included author avatars as selectable skins.
+    private static final String MODEL_CACHE_FORMAT = "model-payload-v3";
+    public static final Path CACHE_SERVER = CACHE.resolve("server").resolve(MODEL_CACHE_FORMAT);
+    public static final Path CACHE_CLIENT = CACHE.resolve("client").resolve(MODEL_CACHE_FORMAT);
 
     /**
      * 模型名称 -> 模型额外信息缓存
@@ -576,7 +578,7 @@ public final class ServerModelManager {
 
     private static long[] transferHashes(String modelId, String modelHash) {
         // The client indexes transfers by this pair. Copies with different IDs need separate entries.
-        // Changing the payload encoding also invalidates caches made by older serializers.
+        // Keep transfer identities stable. MODEL_CACHE_FORMAT versions the on-disk payload.
         return YsmCrypt.calculateModelHashes("2:" + modelHash + ":" + modelId, serverKey);
     }
 
@@ -1070,14 +1072,29 @@ public final class ServerModelManager {
         if (modelData == null) {
             return Pair.of("default", "default");
         }
-        if (!modelData.getModelInfo().getTextures().contains(defaultTexture)) {
-            if (modelData.getModelInfo().getTextures().contains(modelData.getLoadedModelData().getModelProperties().getDefaultTexture())) {
-                defaultTexture = modelData.getLoadedModelData().getModelProperties().getDefaultTexture();
-            } else {
-                defaultTexture = modelData.getModelInfo().getTextures().get(0);
+        String texture = resolveTexture(modelData, defaultTexture);
+        return texture == null ? Pair.of("default", "default") : Pair.of(defaultModelId, texture);
+    }
+
+    @Nullable
+    private static String resolveTexture(ServerModelData model, String requested) {
+        var textures = model.getModelInfo().getTextures();
+        if (textures.isEmpty()) return null;
+        if (textures.contains(requested)) return requested;
+        String preferred = model.getLoadedModelData().getModelProperties().getDefaultTexture();
+        return textures.contains(preferred) ? preferred : textures.get(0);
+    }
+
+    public static void applyValidatedSelection(ModelInfoCapability selection, AuthModelsCapability access, String modelId, String requestedTexture) {
+        ServerModelData model = getServerModelInfo().get(modelId);
+        if (model != null && (!AUTH_MODELS.contains(modelId) || access.containsModel(modelId))) {
+            String texture = resolveTexture(model, requestedTexture);
+            if (texture != null) {
+                selection.setModelAndTexture(modelId, texture);
+                return;
             }
         }
-        return Pair.of(defaultModelId, defaultTexture);
+        selection.resetToDefault();
     }
 
     private static void onAuthDataReceived(UUIDComponentData uuidComponentData, @Nullable Object obj) {
@@ -1097,9 +1114,7 @@ public final class ServerModelManager {
                         NetworkHandler.sendToClientPlayer(new S2CSyncAuthModelsPacket(authModelsCap.getAuthModels()), serverPlayer);
                     }
                     String modelId = modelInfoCap.getModelId();
-                    if (!getServerModelInfo().containsKey(modelId) || ((AUTH_MODELS.contains(modelId) && !authModelsCap.containsModel(modelInfoCap.getModelId())) || !CACHE_NAME_INFO.get(modelId).getModelInfo().getTextures().contains(modelInfoCap.getSelectTexture()))) {
-                        modelInfoCap.resetToDefault();
-                    }
+                    applyValidatedSelection(modelInfoCap, authModelsCap, modelId, modelInfoCap.getSelectTexture());
                     modelInfoCap.retainAnimationKeys(modelHashSet);
                 }
             }

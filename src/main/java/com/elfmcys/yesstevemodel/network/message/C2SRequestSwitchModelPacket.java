@@ -63,11 +63,9 @@ public class C2SRequestSwitchModelPacket implements CustomPacketPayload, IPayloa
         if (cap != null) {
             AuthModelsCapability cap2 = sender.getCapability(AuthModelsCapabilityProvider.AUTH_MODELS_CAP, null);
             if (cap2 != null) {
-                String str = message.modelId;
-                if (!ServerModelManager.getServerModelInfo().containsKey(str) || ((ServerModelManager.getAuthModels().contains(str) && !cap2.containsModel(message.modelId)) || !ServerModelManager.getServerModelInfo().get(str).getModelInfo().getTextures().contains(message.textureId))) {
-                    cap.resetToDefault();
-                } else {
-                    cap.setModelAndTexture(message.modelId, message.textureId);
+                ServerModelManager.applyValidatedSelection(cap, cap2, message.modelId, message.textureId);
+                if (!message.modelId.equals(cap.getModelId()) || !message.textureId.equals(cap.getSelectTexture())) {
+                    cap.markDirty();
                 }
                 cap.stopAnimation(sender);
             }
